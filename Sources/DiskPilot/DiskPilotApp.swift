@@ -133,6 +133,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
     }
 
     func popoverDidClose(_ notification: Notification) {
+        model.panelDidClose()
         if let id = acknowledge {
             acknowledge = nil
             model.dismissReceipt(id: id)

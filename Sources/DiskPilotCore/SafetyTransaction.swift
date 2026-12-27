@@ -25,6 +25,11 @@ extension FileTreeScanner {
             throw SafetyStop("无法完整验证目录")
         }
         if let reason = tree.blockedReason { throw SafetyStop(reason) }
+        // Recheck the actual manifest, even if a supplied snapshot claimed
+        // that a newly protected file was disposable.
+        if tree.manifest.dropFirst().contains(where: {
+            ProtectedContent.matches(($0.relativePath as NSString).lastPathComponent)
+        }) { throw SafetyStop("缓存内包含受保护的数据类型") }
         if tree.containsSymlink { throw SafetyStop("目录含符号链接") }
         if tree.containsHardlink { throw SafetyStop("目录含硬链接") }
         if tree.containsSpecialFile { throw SafetyStop("目录含非常规文件") }

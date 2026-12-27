@@ -95,6 +95,13 @@ struct AppModelTests {
         #expect(model.agentCleanDisabledReason("unknown") != nil)
         let added = try fixture.write(".codex/cache/added.bin")
         now.addTimeInterval(100)
+        let refreshed = await model.cleanAgent("codex")
+        #expect(refreshed?.filesRemoved == 0 && model.history.isEmpty)
+        for url in [first, added, other, shared, mixed, protected] {
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+        // The changed tree is eligible only after the user sees it and clicks again.
+        model.dismissReceipt()
         let attempt = await model.cleanAgent("codex")
         let run = try #require(attempt)
         #expect(run.scope.agentID == "codex")
@@ -113,7 +120,7 @@ struct AppModelTests {
         #expect(model.agentCleanDisabledReason("claude-code") == nil)
         #expect(model.history.first?.id == run.id)
         #expect(!model.historySaveFailed)
-        #expect(fixture.store.loadScanRecords().count == 3)
+        #expect(fixture.store.loadScanRecords().count == 4)
         let reopened = AppModel(environment: fixture.environment)
         #expect(reopened.lastResult?.id == run.id)
         #expect(reopened.history.count == 1)

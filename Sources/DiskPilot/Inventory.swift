@@ -34,8 +34,13 @@ struct Inventory: View {
             let apps = report.agents.filter { agent in
                 agent.sources.contains { CacheGroup.group(of: $0) == .apps }
             }
-            if apps.isEmpty { Text(tr("未发现已支持的应用缓存")).foregroundStyle(.secondary) }
+            let shared = report.shared.filter { CacheGroup.group(of: $0) == .apps }
+            if apps.isEmpty && shared.isEmpty { Text(tr("未发现已支持的应用缓存")).foregroundStyle(.secondary) }
             groupedTools(apps, group: .apps)
+            if !shared.isEmpty {
+                otherSection(tr("共享"), symbol: "person.2", sources: shared,
+                             bytes: shared.filter(\.isCounted).reduce(0) { $0 + $1.byteCount })
+            }
         } else {
             let tools = report.agents.filter { agent in
                 agent.sources.contains { CacheGroup.group(of: $0) == .development }
@@ -43,7 +48,9 @@ struct Inventory: View {
             groupedTools(tools, group: .development)
             Text(tr("共享仓库只统计一次。uv 仅在符合条件时维护，实际释放量取决于维护结果。"))
                 .font(.callout).foregroundStyle(.secondary)
-            otherSection(tr("共享"), symbol: "person.2", sources: report.shared, bytes: report.totals.sharedBytes)
+            let stores = report.shared.filter { CacheGroup.group(of: $0) == .development }
+            otherSection(tr("共享"), symbol: "person.2", sources: stores,
+                         bytes: stores.filter(\.isCounted).reduce(0) { $0 + $1.byteCount })
             Divider()
             otherSection(tr("未归属"), symbol: "questionmark.folder", sources: report.unattributed,
                          bytes: report.totals.unattributedBytes)
@@ -72,11 +79,8 @@ struct Inventory: View {
                     HStack(spacing: 10) {
                         Label(owner.agent.displayName, systemImage: owner.agent.symbolName).fontWeight(.medium)
                         Spacer(minLength: 4)
-                        if owner.busy { Label(owner.agent.isActive ? tr("应用运行中") : tr("占用中"), systemImage: "clock").font(.callout).foregroundStyle(.secondary) }
-                        Text(owner.partial ? tr("统计不完整") : SourcePresentation.files(owner.files))
-                            .foregroundStyle(.secondary).font(.callout)
-                        Text(Storage.size(owner.bytes, partial: owner.partial)).monospacedDigit()
-                            .fontWeight(.semibold).frame(minWidth: 76, alignment: .trailing)
+                        let usage = CategoryUsage(group: group, sources: owner.sources, preferences: model.preferences)
+                        ownerValues(usage, active: owner.agent.isActive)
                     }
                 }
             }
@@ -88,9 +92,24 @@ struct Inventory: View {
         let sources: [SourceScan]
         var id: String { agent.id }
         var bytes: Int64 { sources.filter(\.isCounted).reduce(0) { $0 + $1.byteCount } }
-        var files: Int { sources.filter(\.isCounted).reduce(0) { $0 + $1.fileCount } }
-        var busy: Bool { sources.allSatisfy { $0.status.availability == .busy } }
-        var partial: Bool { sources.contains { $0.status.availability != .nested && !$0.measurementComplete } }
+    }
+
+    private func ownerValues(_ usage: CategoryUsage, active: Bool) -> some View {
+        let used = CategoryUsageTable.observed(usage)
+        let eligible = CategoryUsageTable.eligible(usage, excluded: model.preferences.excludedGroups.contains(usage.id))
+        return HStack(spacing: 10) {
+            if active {
+                Label(tr("应用运行中"), systemImage: "clock")
+                    .foregroundStyle(.secondary).font(.callout)
+            } else if usage.cleanable > 0 {
+                Text(tr("可清理 ") + eligible).foregroundStyle(.secondary).font(.callout).monospacedDigit()
+            } else if usage.partial {
+                Text(tr("统计不完整")).foregroundStyle(.secondary).font(.callout)
+            } else if usage.retained.count == 1, let reason = usage.retained.keys.first {
+                Text(reason.title).foregroundStyle(.secondary).font(.callout)
+            }
+            Text(used).monospacedDigit().fontWeight(.semibold).frame(minWidth: 76, alignment: .trailing)
+        }
     }
 
     @ViewBuilder
@@ -102,7 +121,10 @@ struct Inventory: View {
                 Text(report.previousScanAt.map { tr("对比 %@", $0.shortTimestamp) } ?? tr("首次扫描，暂无增长对比"))
                     .font(.callout).foregroundStyle(.secondary)
             }
-            SourceGroup(items: agents.sorted { $0.totalBytes > $1.totalBytes }) { agent in
+            let ranked = agents.map { ToolUsage(agent: $0, sources: $0.sources.filter { CacheGroup.group(of: $0) == .agents }) }
+                .sorted { $0.bytes > $1.bytes }
+            SourceGroup(items: ranked) { owner in
+                let agent = owner.agent
                 DisclosureGroup {
                     AgentDetail(model: model, agent: agent).padding(.vertical, 12)
                 } label: {
@@ -116,13 +138,12 @@ struct Inventory: View {
                                 Text(tr("未列出")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        if agent.isActive { Text(tr("应用运行中")).font(.callout).foregroundStyle(.secondary) }
                         Spacer()
                         if agent.sources.isEmpty {
                             Text(tr("无专属缓存")).font(.callout).foregroundStyle(.secondary)
                         } else {
-                            Text(Storage.size(agent.totalBytes, partial: agent.hasUnknownMeasurements))
-                                .monospacedDigit()
+                            let usage = CategoryUsage(group: .agents, sources: owner.sources, preferences: model.preferences)
+                            ownerValues(usage, active: agent.isActive)
                         }
                     }.padding(.vertical, 3)
                 }
@@ -194,6 +215,9 @@ private struct AgentDetail: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
+                    if agent.sources.contains(where: { CacheGroup.group(of: $0) != .agents }) {
+                        Text(tr("此 Agent 的所有专属类别")).font(.callout).foregroundStyle(.secondary)
+                    }
                     Text(Storage.usage(agent.sources, files: agent.totalFiles, bytes: agent.totalBytes))
                         .fontWeight(.medium)
                     if let tool = agent.underlyingTool {
@@ -201,8 +225,9 @@ private struct AgentDetail: View {
                     }
                 }
                 Spacer(minLength: 4)
+                let displayed = model.displayedSelection
                 Button {
-                    Task { await model.cleanAgent(agent.id) }
+                    if let displayed { Task { await model.cleanAgent(agent.id, ifShowing: displayed) } }
                 } label: {
                     Text(tr("仅清理此 Agent")).utilityLabel()
                 }

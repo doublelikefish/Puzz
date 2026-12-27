@@ -16,6 +16,7 @@ public enum CacheGroup: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     static func classify(id: String, bucket: Bucket, displayPath: String) -> Self {
+        if bucket == .shared && id.hasPrefix("shared.chrome.") { return .apps }
         if bucket == .shared || id.hasSuffix(".app.cached-extension-vsixs") {
             return .development
         }
@@ -116,18 +117,18 @@ public struct CleanupEstimate: Equatable, Sendable {
 
     public init(_ report: ScanReport?, preferences: PilotPreferences, scope: CleanScope = .general,
                 result: CleanResult? = nil) {
-        let entries = (report?.allSources ?? []).filter {
-            preferences.includes($0, for: scope) && $0.measurementComplete && $0.fingerprint != nil
+        var counted = [SourceScan]()
+        var available = false
+        for entry in report?.allSources ?? [] {
+            switch CacheDecision.assess(entry, preferences: preferences, scope: scope) {
+            case .clean: counted.append(entry)
+            case .maintenance: available = true
+            default: break
+            }
         }
-        // An official prune may reclaim none of the measured store.
-        maintenanceAvailable = entries.contains {
-            $0.status.availability == .maintenanceOnly && $0.maintenance == .uvPrune
-        }
+        maintenanceAvailable = available
         let observed = Dictionary((result?.outcomes ?? []).map { ($0.id, $0.bytesRemoved) },
                                   uniquingKeysWith: min)
-        let counted = entries.filter {
-            $0.bucket == .agent && $0.status.eligibleForAgentClean && $0.byteCount > 0
-        }
         segments = CacheGroup.allCases.compactMap { group in
             let sources = counted.filter { CacheGroup.group(of: $0) == group }
             guard !sources.isEmpty else { return nil }

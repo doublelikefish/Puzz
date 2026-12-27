@@ -243,10 +243,14 @@ struct DetailView: View {
                     .accessibilityLabel(tr("已用空间"))
                     .accessibilityValue(ByteText.format(model.disk.usedBytes))
             }
-            ForEach(CacheGroup.allCases) { group in
-                let size = model.estimate.segments.first { $0.group == group }?.bytes ?? 0
-                route(group.destination, color: group.tint,
-                      value: estimatedLabel(group, bytes: size), symbol: group.symbol)
+            if !model.isScanning, model.report?.homeIdentity != nil, model.scanError == nil {
+                CategoryUsageTable(rows: model.categoryUsage, excluded: model.preferences.excludedGroups) {
+                    navigation.destination = $0
+                }
+            } else {
+                ForEach(CacheGroup.allCases) { group in
+                    route(group.destination, color: group.tint, value: tr("待确认"), symbol: group.symbol)
+                }
             }
             if !model.isWorking, !model.unverifiedSources.isEmpty {
                 unverifiedDetails
@@ -285,21 +289,6 @@ struct DetailView: View {
                 }
             }
         }.padding(.vertical, 8).accessibilityIdentifier("details.unverified")
-    }
-
-    private func estimatedLabel(_ group: CacheGroup, bytes: Int64) -> String {
-        if model.preferences.excludedGroups.contains(group) { return tr("已排除") }
-        if model.isScanning || model.scanError != nil || model.report?.homeIdentity == nil { return tr("待确认") }
-        if model.incompleteGroups.contains(group) {
-            return bytes > 0 ? tr("至少 %@", ByteText.format(bytes)) : tr("统计不完整")
-        }
-        if bytes == 0, let reason = model.cacheReview.primaryHold(for: group) {
-            return reason.title
-        }
-        if group == .development && bytes == 0 { return model.estimate.maintenanceAvailable ? tr("可维护 uv") : tr("仅统计") }
-        guard bytes > 0 else { return tr("暂无可清理项") }
-        let size = ByteText.format(bytes)
-        return tr("可清理 ") + (model.language.rightToLeft ? "\u{2068}\(size)\u{2069}" : size)
     }
 
     private func route(_ destination: Destination, color: Color? = nil, value: String, symbol: String = "") -> some View {

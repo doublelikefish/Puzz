@@ -10,6 +10,22 @@ Open **Puzz.app** and click the terminal with the four-point star in the menu ba
 
 In **Settings → General** you can choose free space, the cleanup estimate or the icon alone. The visual theme does not change which files are eligible. The Thermal Printer housing can follow the system or use a light or dark finish. **Preview** runs a local example.
 
+## Read the two columns in 0.2.7
+
+**Used** shows measured disk allocations. **Cleanable** counts the
+independently verified sources included in your current selection.
+For example, a running editor and an idle editor can both have cached
+extension downloads. Puzz keeps the running editor’s files. Only the idle
+editor’s verified downloads can contribute to Cleanable. Open a category
+to inspect the individual owners. The expanded agent action covers all
+that agent's dedicated categories, independent of general exclusions.
+
+An incomplete count shows a lower bound or a dash. A dash is unknown.
+A zero means no eligible data was found. Unassigned storage, additional
+discoveries and manual surveys stay separate from the category totals.
+Shared stores are measured but do not add bytes to the estimate. The
+possible yield of uv maintenance is unknown until it finishes.
+
 ## What Puzz can clean
 
 | Source | Behavior |
@@ -32,7 +48,17 @@ The cleaner requires a recent scan tied to the same home directory. An outdated 
 
 Only a verified local source is eligible. External drives, projects, agent sessions and memories, models, browser profiles, Docker data, virtual machines, videos, swap and snapshots are excluded.
 
-## When a cache becomes eligible in 0.2.6
+A displayed selection expires after at most 90 seconds. When Puzz
+refreshes it on a click, new files and newly idle sources cannot join
+that click. A changed tree is skipped. Check the new estimate before
+choosing another cleanup.
+
+Even inside a recognized cache, indicators of source code, projects,
+login material, databases, documents, model weights, archives or media
+protect the entire source. File names and metadata cannot identify every
+possible payload. Keep backups and exclude any tool you are unsure of.
+
+## When a cache becomes eligible
 
 Closing a window may leave the app or a helper running. Puzz keeps
 that owner's caches while it runs. Eligible caches belonging to other

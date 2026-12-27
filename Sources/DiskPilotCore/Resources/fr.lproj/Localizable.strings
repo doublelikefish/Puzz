@@ -567,3 +567,7 @@
 "文件或锁正在使用，任务完成后请重新检查。" = "Un fichier ou un verrou est actif. Revérifiez après la fin de la tâche.";
 "只统计占用，不会加入清理清单。" = "Seul l’espace occupé est mesuré. Ces fichiers sont exclus du nettoyage.";
 "最近修改于 %@" = "Dernière modification %@";
+"类别" = "Catégorie";
+"占用" = "Utilisé";
+"缓存中识别到源码、个人文件、凭据或其他受保护内容时，将保留整个来源。" = "Si le cache contient du code source, des fichiers personnels, des identifiants ou des données protégées, Puzz conserve toute la source.";
+"此 Agent 的所有专属类别" = "Toutes les catégories de cet agent";

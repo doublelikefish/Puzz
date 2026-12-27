@@ -31,31 +31,32 @@ public struct CacheReview: Sendable {
 
     public init(report: ScanReport?, preferences: PilotPreferences) {
         var buckets: [CacheHold: [SourceScan]] = [:]
-        for source in report?.allSources ?? [] {
-            guard source.measurementComplete, source.byteCount > 0 else { continue }
-            let reason: CacheHold
-            if source.bucket == .unattributed || (source.bucket == .shared && source.maintenance == nil) {
-                reason = .readOnly
-            } else if !preferences.includes(source, for: .general) {
-                reason = .excluded
-            } else if let hold = source.status.hold {
-                reason = hold
-            } else {
-                continue
+        for source in report?.allSources ?? [] where source.byteCount > 0 {
+            if case .keep(let reason) = CacheDecision.assess(source, preferences: preferences, scope: .general) {
+                buckets[reason, default: []].append(source)
             }
-            buckets[reason, default: []].append(source)
         }
+        var consistent: [CacheGroup: CacheHold] = [:]
+        for group in CacheGroup.allCases {
+            let usage = CategoryUsage(group: group, sources: report?.allSources ?? [], preferences: preferences)
+            if !usage.partial, !usage.maintenance, !usage.incompleteSelection, usage.cleanable == 0,
+               usage.retained.count == 1, let reason = usage.retained.keys.first,
+               usage.observed == usage.retained[reason] { consistent[group] = reason }
+        }
+        consistentHolds = consistent
         groups = CacheHold.allCases.compactMap { key in
             guard let sources = buckets[key] else { return nil }
             return Group(id: key, sources: sources.sorted { $0.byteCount > $1.byteCount })
         }
     }
 
+    /// Preserve the previous API without assigning one owner's state to
+    /// neighbors with different reasons or any eligible content.
     public func primaryHold(for group: CacheGroup) -> CacheHold? {
-        groups.first { item in
-            item.sources.contains { CacheGroup.group(of: $0) == group }
-        }?.id
+        consistentHolds[group]
     }
+
+    private let consistentHolds: [CacheGroup: CacheHold]
 }
 
 /// Only process identifiers from the current snapshot survive in memory.

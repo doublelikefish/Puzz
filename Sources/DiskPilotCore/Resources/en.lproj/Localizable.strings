@@ -567,3 +567,7 @@
 "文件或锁正在使用，任务完成后请重新检查。" = "A file or lock is in use. Check again when the task finishes.";
 "只统计占用，不会加入清理清单。" = "Usage only. These files stay outside cleanup.";
 "最近修改于 %@" = "Last changed %@";
+"类别" = "Category";
+"占用" = "Used";
+"缓存中识别到源码、个人文件、凭据或其他受保护内容时，将保留整个来源。" = "If a cache contains source code, personal files, credentials or other protected data, Puzz keeps the entire source.";
+"此 Agent 的所有专属类别" = "All categories for this agent";

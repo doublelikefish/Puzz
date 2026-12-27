@@ -42,6 +42,11 @@ public final class AppModel: ObservableObject {
         }
     }
 
+    public var categoryUsage: [CategoryUsage] {
+        let sources = report?.allSources ?? []
+        return CacheGroup.allCases.map { CategoryUsage(group: $0, sources: sources, preferences: settings) }
+    }
+
     public var cacheReview: CacheReview { CacheReview(report: report, preferences: settings) }
 
     public var showsHeldUsage: Bool {
@@ -54,8 +59,7 @@ public final class AppModel: ObservableObject {
 
     private func incomplete(_ source: SourceScan, for scope: CleanScope) -> Bool {
         guard settings.includes(source, for: scope), source.status.availability != .nested else { return false }
-        return !source.measurementComplete ||
-            (source.status.eligibleForGeneralClean && source.fingerprint == nil)
+        return CacheDecision.assess(source, preferences: settings, scope: scope) == .incomplete
     }
 
     public var unverifiedSources: [SourceScan] {
@@ -181,6 +185,7 @@ public final class AppModel: ObservableObject {
     private var monitorTask: Task<Void, Never>?
     private var reviewSchedule = ReviewSchedule()
     private var reviewPending = false
+    private var panelVisible = false
     private var reviewTask: Task<Void, Never>?
     private var scanID: UUID?
     private var cleanID: UUID?
@@ -223,6 +228,7 @@ public final class AppModel: ObservableObject {
 
     public func stop() {
         started = false
+        panelVisible = false
         reviewPending = false
         reviewTask?.cancel()
         reviewTask = nil
@@ -278,13 +284,16 @@ public final class AppModel: ObservableObject {
     }
 
     public func panelWillOpen() {
-        if let report, !current(report) { reviewPending = true }
+        panelVisible = true
         reviewIfNeeded()
     }
+
+    public func panelDidClose() { panelVisible = false }
 
     func reviewIfNeeded(exited: (Int32) -> Bool = ReviewSchedule.exited) {
         guard started, !isWorking, !surveying, receipt == nil, scanError == nil,
               report != nil else { return }
+        if panelVisible, let report, !current(report) { reviewPending = true }
         guard reviewPending || reviewSchedule.isDue(at: environment.now(), exited: exited) else { return }
         _ = beginScan(persist: false)
     }
@@ -398,6 +407,23 @@ public final class AppModel: ObservableObject {
         return task
     }
 
+    // Capture the displayed plan before dispatching an asynchronous click.
+    public var displayedSelection: VerifiedSelection? {
+        report.map { VerifiedSelection(reportID: $0.id, preferences: settings) }
+    }
+
+    @discardableResult
+    public func runGeneralClean(ifShowing selection: VerifiedSelection) async -> CleanResult? {
+        guard selection == displayedSelection, generalCleanDisabledReason == nil else { return nil }
+        return await clean(.general)
+    }
+
+    @discardableResult
+    public func cleanAgent(_ id: String, ifShowing selection: VerifiedSelection) async -> CleanResult? {
+        guard selection == displayedSelection, agentCleanDisabledReason(id) == nil else { return nil }
+        return await clean(.agent(id))
+    }
+
     @discardableResult
     public func runGeneralClean() async -> CleanResult? {
         await clean(.general)
@@ -441,9 +467,7 @@ public final class AppModel: ObservableObject {
 
     private func verifiedPlan(_ plan: ScanReport, matching ticket: ScanReport) -> ScanReport? {
         func eligible(_ source: SourceScan) -> Bool {
-            source.bucket == .agent && source.maintenance == nil &&
-                settings.includes(source, for: .general) && source.measurementComplete &&
-                source.status.eligibleForAgentClean && source.byteCount > 0 && source.fingerprint != nil
+            CacheDecision.assess(source, preferences: settings, scope: .general) == .clean
         }
         let selected = ticket.agents.flatMap(\.sources).filter(eligible)
         let ids = Set(selected.map(\.id))
@@ -472,7 +496,8 @@ public final class AppModel: ObservableObject {
         guard !isWorking, !surveying else { return nil }
         cancelDiscovery()
         let capturedSettings = settings
-        let originalHome = report?.homeIdentity
+        let displayed = report
+        let originalHome = displayed?.homeIdentity
         receipt = nil
         isCleaning = true
         scanErrorKey = nil
@@ -521,6 +546,13 @@ public final class AppModel: ObservableObject {
             return nil
         }
 
+        if let displayed, ticket == nil, displayed.id != plan.id {
+            guard let narrowed = capturedSettings.intersecting(plan, with: displayed, for: scope) else {
+                scanErrorKey = "扫描期间内容变化或无法完整复核"
+                return nil
+            }
+            plan = narrowed
+        }
         let filtered = capturedSettings.restricting(plan, for: scope)
         let id = UUID()
         cleanID = id
