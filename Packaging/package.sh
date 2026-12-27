@@ -69,6 +69,12 @@ metadata=$(xcrun vtool -show-build "$binary")
 printf '%s\n' "$metadata"
 [[ $(awk '$1 == "minos" {print $2}' <<< "$metadata") == "$(plutil -extract LSMinimumSystemVersion raw "$plist")" ]]
 [[ $(awk '$1 == "sdk" {print $2}' <<< "$metadata") == "$sdk" ]]
+# Distribution copies must not expose the build machine's home directory.
+/usr/bin/strip -S "$binary"
+if LC_ALL=C grep -a -q '/Users/' "$binary"; then
+    echo "A local home path remains in the executable" >&2
+    exit 1
+fi
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
 printf 'Verified local bundle at %s\n' "$app"

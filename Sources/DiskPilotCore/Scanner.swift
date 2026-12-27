@@ -5,6 +5,8 @@ public struct ProcessState: Sendable {
     public var activeLabelsByAgent: [String: [String]]
     public var uvProcessLabels: [String]
     public var unavailableReason: String?
+    var ownerPIDs = [String: Set<Int32>]()
+    var uvPIDs = Set<Int32>()
 }
 
 public final class DiskPilotEngine {
@@ -70,6 +72,7 @@ public final class DiskPilotEngine {
         case .ok(let processes):
             let selfPID = getpid()
             var labelsByAgent: [String: [String]] = [:]
+            var ownerPIDs = [String: Set<Int32>]()
             for agent in catalog.agents {
                 var matched: [String] = []
                 for process in processes where process.pid != selfPID {
@@ -87,6 +90,7 @@ public final class DiskPilotEngine {
                         }
                     }
                     if hit {
+                        ownerPIDs[agent.id, default: []].insert(process.pid)
                         matched.append(agent.isBot || name.isEmpty ? "pid \(process.pid)" : "\(name)(pid \(process.pid))")
                     }
                 }
@@ -94,13 +98,14 @@ public final class DiskPilotEngine {
                     labelsByAgent[agent.id] = matched.uniqued()
                 }
             }
-            let uvLabels = processes.filter { process in
+            let uvProcesses = processes.filter { process in
                 process.pid != selfPID && ["uv", "uvx"].contains(process.executableName ?? "")
-            }.map { "\($0.executableName ?? "uv")(pid \($0.pid))" }
+            }
+            let uvLabels = uvProcesses.map { "\($0.executableName ?? "uv")(pid \($0.pid))" }
             return ProcessState(
                 activeLabelsByAgent: labelsByAgent,
                 uvProcessLabels: uvLabels.uniqued(),
-                unavailableReason: nil
+                unavailableReason: nil, ownerPIDs: ownerPIDs, uvPIDs: Set(uvProcesses.map(\.pid))
             )
         }
     }
@@ -182,6 +187,9 @@ public final class DiskPilotEngine {
         var root = stat()
         guard fstat(chain.rootFD, &root) == 0 else { return unavailable("无法读取目录状态") }
         var tree = InventoryWalk(root: root, budget: budget)
+        // A running app can also have a protected tree. Do not promise
+        // that quitting it will make a protected cache removable.
+        tree.checkProtectedNames = def.bucket == .agent
         tree.measure(fd: chain.rootFD, claimed: &claimedInodes)
 
         var protected = [String]()
@@ -189,11 +197,14 @@ public final class DiskPilotEngine {
         var notes = [String]()
         var measurementError = tree.error
         if let error = measurementError { protected.append(error) }
+        if tree.containsProtectedName { protected.append("缓存内包含受保护的数据类型") }
         if tree.hasSymlink { protected.append("包含符号链接，未访问链接目标") }
         if tree.hasHardlink { protected.append("包含硬链接，无法确认独立释放量") }
         if tree.hasSpecial { protected.append("包含非常规文件，已拒绝清理") }
         if overlap { protected.append("来源路径与其他来源重叠，已按受保护处理") }
         let maintenance = def.bucket == .shared && def.maintenance == .uvPrune
+        var hold: CacheHold?
+        var reviewAfter: Date?
         if def.bucket == .unattributed {
             protected.append("缺少可靠归属元数据，不参与清理")
         } else if def.bucket == .shared && !maintenance {
@@ -212,11 +223,24 @@ public final class DiskPilotEngine {
                 if SafetyUV.locate(environment) == nil { protected.append("未找到 uv 可执行文件") }
                 notes.append("仅限「一键清理」调用 uv cache prune，可释放空间未知")
             }
+            if !protected.isEmpty {
+                hold = measurementError != nil || processState.unavailableReason != nil ? .unavailable : .protectedData
+            } else if !busy.isEmpty {
+                hold = .ownerRunning
+            }
             if now.timeIntervalSince(tree.newest) <= max(86_400, environment.minimumAge) {
-                protected.append("近期仍在使用（最近修改于 \(tree.newest.shortTimestamp)）")
+                if protected.isEmpty && tree.files > 0 {
+                    hold = .recent
+                    reviewAfter = tree.newest.addingTimeInterval(max(86_400, environment.minimumAge))
+                }
+                protected.append("最近修改于 \(tree.newest.shortTimestamp)")
             }
             if let lock = tree.newestLock, now.timeIntervalSince(lock) <= max(60, environment.lockFreshness) {
                 busy.append("检测到近期锁文件")
+                if hold == .recent || protected.isEmpty {
+                    hold = .openFile
+                    reviewAfter = max(reviewAfter ?? lock, lock.addingTimeInterval(max(60, environment.lockFreshness)))
+                }
             }
             if tree.files == 0 && tree.error == nil { protected.append("没有可回收的独立文件") }
         }
@@ -227,6 +251,7 @@ public final class DiskPilotEngine {
             // second, independently verified enumeration and open-file probe.
             if budget.expired {
                 protected.append("未完成占用检查")
+                hold = .unavailable
             } else {
                 let manifest = FileTreeScanner.scan(opened: chain)
                 if !manifest.complete || manifest.uniqueFileCount != tree.files ||
@@ -248,8 +273,12 @@ public final class DiskPilotEngine {
             switch budget.expired ? .unavailable("扫描超时") : environment.openFiles.openPaths(under: url) {
             case .none:
                 if tree.newestLock != nil { notes.append("锁文件已过期，未检测到占用") }
-            case .busy: busy.append("文件被进程占用")
-            case .unavailable: protected.append("无法确认文件占用，已按受保护处理")
+            case .busy:
+                busy.append("文件被进程占用")
+                hold = .openFile
+            case .unavailable:
+                protected.append("无法确认文件占用，已按受保护处理")
+                hold = .unavailable
             }
         }
 
@@ -270,6 +299,10 @@ public final class DiskPilotEngine {
             fingerprint: fingerprint, maintenance: def.maintenance, scanError: measurementError,
             warnings: measurementError.map { [$0] } ?? []
         )
+        if availability == .protected || availability == .busy {
+            scan.status.hold = hold ?? (measurementError == nil ? .protectedData : .unavailable)
+            scan.status.reviewAfter = reviewAfter
+        }
         if scan.measurementComplete, let previous, previous.createdAt <= now,
            let prior = previous.sources[def.id], prior.bytes >= 0, prior.files >= 0 {
             scan.growthBytes = tree.bytes - prior.bytes
@@ -291,6 +324,10 @@ public final class DiskPilotEngine {
 
     /// Pass false for diagnostics that must leave no state on disk.
     public func scan(persist: Bool, progress: ((ScanProgress) -> Void)? = nil) -> ScanReport {
+        scan(persist: persist, review: nil, progress: progress)
+    }
+
+    func scan(persist: Bool, review: ((ReviewSchedule) -> Void)?, progress: ((ScanProgress) -> Void)?) -> ScanReport {
         scanLock.lock()
         defer { scanLock.unlock() }
         let budget = InventoryBudget(environment.inventoryLimits)
@@ -561,6 +598,7 @@ public final class DiskPilotEngine {
             warnings.append("本次扫描记录未保存，下次将沿用上次已保存的记录")
         }
 
+        review?(ReviewSchedule(processes: processState, catalog: catalog, sources: Array(scanned.values)))
         return ScanReport(
             id: reportID,
             createdAt: startedAt,

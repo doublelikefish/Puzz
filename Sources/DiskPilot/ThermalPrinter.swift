@@ -13,7 +13,7 @@ extension AppModel {
         if let receipt = receipt { return .status(for: receipt.result) }
         if isScanning || surveying { return .checking }
         if isCleaning { return .working }
-        return verificationIssue == nil ? .ready : .warning
+        return verificationIssue == nil || verifiedSelection != nil ? .ready : .warning
     }
 }
 

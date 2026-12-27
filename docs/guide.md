@@ -32,6 +32,25 @@ The cleaner requires a recent scan tied to the same home directory. An outdated 
 
 Only a verified local source is eligible. External drives, projects, agent sessions and memories, models, browser profiles, Docker data, virtual machines, videos, swap and snapshots are excluded.
 
+## When a cache becomes eligible in 0.2.6
+
+Closing a window may leave the app or a helper running. Puzz keeps
+that owner's caches while it runs. Eligible caches belonging to other
+apps can still be cleaned. When there is no eligible data but Puzz found
+files, choose **See why** in the menu or open **Storage**.
+
+| Reason | What to expect |
+| --- | --- |
+| Check after quit | Finish your work and quit normally. Puzz rechecks after the app and its helpers finish. An app can write new files when it quits. |
+| File or lock in use | Another process may still hold a file. Check again after the task finishes. |
+| Recently changed | Puzz waits more than 24 hours from the newest change anywhere in that cache. A later write restarts the wait. Restarting the Mac does not shorten it. |
+| Protected or unverified | Even an idle cache can contain protected items, links, or unverifiable data. Quitting an app alone cannot make those safe. |
+| View only or excluded | Puzz does not delete these files in the current selection. Shared storage figures do not predict a cleanup result. |
+
+The automatic checks only refresh the display. If a tool restarts or
+changes its cache between the check and your click, the final validation
+can skip that source. You must click a cleanup action to remove anything.
+
 ## Read the receipt
 
 **Removed** counts allocated bytes of files removed. **Free space change** compares the disk before and after the run. Other apps can write data at the same time, and shared APFS storage can affect the result. The two numbers can differ, even in sign.
@@ -42,7 +61,35 @@ Open a skipped group for its reason. If something is in use, wait until the work
 
 ## Investigate a larger folder
 
-**Storage → Check home folder** ranks large directories using file metadata. This bounded survey can return partial results. It cannot add a folder to the cleanup plan. For example, test screenshots or coverage reports inside a project need review in that project.
+### Other cache locations
+
+After the regular check, Puzz looks for other cache directories in the
+background. Go to **Storage → Other cache folders**. The first three
+entries show the largest observations. Expand a row to see its path,
+file count and how Puzz found it. The list contains up to 30 entries.
+The menu can show a shortcut when observations total 100 MB or more.
+Warnings and the current receipt take priority over this shortcut.
+
+Puzz looks inside common cache containers, tool directories and app
+support folders. It can also follow cache locations passed to the app
+by the system. An app launched from Finder may not inherit your shell's
+environment variables. Use **Storage → Choose folder** for a custom
+folder in your local home directory. The selection stays in memory.
+Puzz cannot follow a symbolic link or cross into a different volume.
+
+The additional check is bounded and can finish with a partial result.
+It does not authorize deletion. The standard estimate still includes
+only eligible sources in the original cleanup catalog. If one of those
+could not be verified, choose **See why**. When verified files remain,
+**Clean verified items only** limits that click to their displayed scope.
+
+### Check the home folder
+
+**Storage → Check home folder** ranks large directories using file metadata. This bounded survey can return partial results. It cannot add a folder to the cleanup plan. Expand **Build and test output** to see locations such as
+`coverage`, `test-results`, `.pytest_cache` and `.next/cache`. A matching
+folder name is only a hint. These numbers are included in the larger
+parent folders. Review files in their owning project before deciding
+what to keep.
 
 ## Local data and privacy
 

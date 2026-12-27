@@ -90,9 +90,27 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         updates = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.updateStatus()
         }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(activityChanged(_:)),
+                              name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(activityChanged(_:)),
+                              name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         updateStatus()
         model.start()
     }
+
+    @objc private func activityChanged(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        if notification.name == NSWorkspace.didLaunchApplicationNotification {
+            guard let name = app.executableURL?.lastPathComponent else { return }
+            model.applicationActivityChanged(pid: app.processIdentifier, launchedName: name)
+        } else {
+            model.applicationActivityChanged(pid: app.processIdentifier)
+        }
+    }
+
+    @objc private func woke() { model.didWake() }
 
     private func updateStatus() {
         guard let button = status?.button else { return }
@@ -108,6 +126,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         guard let button = status?.button, let panel else { return }
         if popover.isShown { popover.performClose(nil); return }
         mainWindow?.orderOut(nil)
+        model.panelWillOpen()
         popover.contentSize = panel.sizeThatFits(in: NSSize(width: 356, height: 520))
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
@@ -130,7 +149,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         model.isCleaning ? .terminateCancel : .terminateNow
     }
 
-    func applicationWillTerminate(_ notification: Notification) { model.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        model.stop()
+    }
 
     private func open(_ destination: Destination) {
         navigation.show(destination)

@@ -30,6 +30,8 @@ public enum SourceAvailability: String, Codable, Sendable {
 
 public struct SourceStatus: Codable, Equatable, Sendable {
     public var availability: SourceAvailability
+    public internal(set) var hold: CacheHold?
+    public internal(set) var reviewAfter: Date?
     public var reasons: [String]
     public var notes: [String]
 
@@ -45,6 +47,7 @@ public struct SourceStatus: Codable, Equatable, Sendable {
     }
 
     public var badgeLabel: String {
+        if let hold { return hold.title }
         switch availability {
         case .reclaimable: return tr("可回收")
         case .maintenanceOnly: return tr("可由一键清理维护")

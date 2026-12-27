@@ -1,3 +1,4 @@
+import AppKit
 import DiskPilotCore
 import SwiftUI
 
@@ -247,7 +248,15 @@ struct DetailView: View {
                 route(group.destination, color: group.tint,
                       value: estimatedLabel(group, bytes: size), symbol: group.symbol)
             }
+            if !model.isWorking, !model.unverifiedSources.isEmpty {
+                unverifiedDetails
+            }
+            if !model.isWorking, model.report?.homeIdentity != nil, model.cacheReview.total > 0 {
+                Divider()
+                CacheReviewList(model: model)
+            }
             Divider()
+            AdditionalStorageView(model: model)
             SurveyView(model: model)
             Divider()
             route(.safety, value: "", symbol: "checkmark.shield")
@@ -257,9 +266,36 @@ struct DetailView: View {
         }
     }
 
+    private var unverifiedDetails: some View {
+        let sources = model.unverifiedSources
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(tr("未核实的来源（%@）", sources.count), systemImage: "info.circle").font(.headline)
+            ForEach(sources) { source in
+                let owner = model.agent(source.ownerID)?.displayName ?? CacheGroup.group(of: source).title
+                let title = SourcePresentation.title(id: source.id, original: source.name)
+                DisclosureGroup {
+                    Text(source.displayPath).font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(owner + " · " + title).fontWeight(.medium)
+                        Text(localizedDetail(source.scanError ?? "扫描期间内容变化或无法完整复核"))
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }.padding(.vertical, 8).accessibilityIdentifier("details.unverified")
+    }
+
     private func estimatedLabel(_ group: CacheGroup, bytes: Int64) -> String {
         if model.preferences.excludedGroups.contains(group) { return tr("已排除") }
-        if model.verificationIssue != nil { return tr("待确认") }
+        if model.isScanning || model.scanError != nil || model.report?.homeIdentity == nil { return tr("待确认") }
+        if model.incompleteGroups.contains(group) {
+            return bytes > 0 ? tr("至少 %@", ByteText.format(bytes)) : tr("统计不完整")
+        }
+        if bytes == 0, let reason = model.cacheReview.primaryHold(for: group) {
+            return reason.title
+        }
         if group == .development && bytes == 0 { return model.estimate.maintenanceAvailable ? tr("可维护 uv") : tr("仅统计") }
         guard bytes > 0 else { return tr("暂无可清理项") }
         let size = ByteText.format(bytes)
@@ -281,25 +317,112 @@ struct DetailView: View {
     }
 }
 
-private struct SurveyView: View {
+private struct AdditionalStorageView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        HStack {
-            Text(tr("哪些目录占用最多？")).font(.headline)
-            Spacer()
+        if model.discoveringStorage {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(tr("正在查找其他缓存…")).foregroundStyle(.secondary)
+            }
+        } else if let result = model.storageDiscovery, !result.findings.isEmpty || result.incomplete {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(tr("其他缓存目录"), systemImage: "folder").font(.headline)
+                    Spacer()
+                    Text(tr("仅统计")).font(.callout).foregroundStyle(.secondary)
+                }
+                ForEach(result.findings.prefix(3)) { finding in
+                    StorageFindingRow(finding: finding)
+                }
+                if result.findings.count > 3 {
+                    DisclosureGroup(tr("更多目录（%@）", result.findings.count - 3)) {
+                        ForEach(result.findings.dropFirst(3)) { finding in
+                            StorageFindingRow(finding: finding)
+                        }
+                    }
+                }
+                if result.incomplete {
+                    Text(tr("部分目录未读完，已读到的大小仅供参考。"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }.accessibilityIdentifier("storage.discovery")
+            Divider()
+        }
+    }
+}
+
+private struct StorageFindingRow: View {
+    let finding: StorageDiscovery.Finding
+
+    private var basis: String {
+        switch finding.origin {
+        case .cacheFolder: return tr("缓存目录")
+        case .toolFolder: return tr("工具子目录")
+        case .configured(let variable): return tr("自定义位置 · %@", variable)
+        }
+    }
+
+    var body: some View {
+        DisclosureGroup {
+            Text(finding.id).font(.system(.callout, design: .monospaced))
+                .environment(\.layoutDirection, .leftToRight).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(basis + " · " + SourcePresentation.files(finding.files))
+                .font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            HStack {
+                Text(finding.title).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text(Storage.size(finding.bytes, partial: finding.partial)).monospacedDigit().fixedSize()
+            }.padding(.vertical, 3)
+        }.help(finding.id)
+    }
+}
+
+private struct SurveyView: View {
+    @ObservedObject var model: AppModel
+
+    private var controls: some View {
+        HStack(spacing: 8) {
             if model.surveying {
                 ProgressView().controlSize(.small)
                 Button { model.cancelSurvey() } label: { Text(tr("停止统计")).utilityLabel() }
             } else {
+                Button { chooseFolder() } label: {
+                    Text(tr("选择文件夹…")).utilityLabel()
+                }
+                .disabled(model.isWorking).accessibilityIdentifier("storage.choose")
                 Button { model.surveyHome() } label: {
                     Text(model.survey == nil ? tr("统计主目录") : tr("重新统计")).utilityLabel()
                 }.disabled(model.isWorking)
             }
         }
+    }
+
+    var body: some View {
+        let title = Text(tr("哪些目录占用最多？")).font(.headline)
+        ViewThatFits(in: .horizontal) {
+            HStack { title.fixedSize(); Spacer(); controls }
+            VStack(alignment: .leading, spacing: 10) { title; controls }
+        }
         Text(tr("只统计本机主目录的文件占用，不读取文件内容。结果不会加入清理清单。"))
             .font(.callout).foregroundStyle(.secondary)
+        if let entry = model.selectedFolder {
+            storageRow(entry)
+        } else if model.folderCheckFailed {
+            Label(tr("请选择主目录内可读取的本地文件夹。"), systemImage: "info.circle")
+                .font(.callout).foregroundStyle(.secondary)
+        }
         if let survey = model.survey {
+            if !survey.buildOutputs.isEmpty {
+                DisclosureGroup(tr("构建和测试产物（%@）", survey.buildOutputs.count)) {
+                    Text(tr("已计入上级目录，仅供查看。")).font(.callout).foregroundStyle(.secondary)
+                    ForEach(survey.buildOutputs) { item in storageRow(item) }
+                }.accessibilityIdentifier("storage.outputs")
+            }
             Text(tr("统计于 %@ · 最多显示 30 项", survey.measuredAt.shortTimestamp))
                 .font(.callout).foregroundStyle(.secondary)
             if survey.incomplete {
@@ -307,19 +430,39 @@ private struct SurveyView: View {
             } else if survey.entries.isEmpty {
                 Text(tr("未发现有占用的目录")).foregroundStyle(.secondary)
             }
-            ForEach(survey.entries) { entry in
-                HStack(alignment: .firstTextBaseline) {
-                    Text(entry.displayName).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                    Spacer()
-                    Text(Storage.size(entry.bytes, partial: entry.partial))
-                        .monospacedDigit().fixedSize()
-                }.help(entry.displayName)
-            }
+            ForEach(survey.entries) { entry in storageRow(entry) }
             Text(tr("克隆文件可能共享存储块，目录大小不代表能释放的空间。"))
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
+
+    private func storageRow(_ entry: SpaceSurvey.Entry) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(entry.displayName).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+            Spacer()
+            Text(Storage.size(entry.bytes, partial: entry.partial))
+                .monospacedDigit().fixedSize()
+        }.help(entry.displayName)
+    }
+
+    private func chooseFolder() {
+        guard let window = NSApp.keyWindow else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.resolvesAliases = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = model.environment.homeDirectory
+        panel.prompt = tr("查看占用")
+        panel.message = tr("只统计本机主目录的文件占用，不读取文件内容。结果不会加入清理清单。")
+        panel.beginSheetModal(for: window) { response in
+            if response == .OK, let url = panel.url { model.inspectFolder(url) }
+        }
+    }
 }
+
 struct EmptyMessage: View {
     let symbol: String
     let title: String

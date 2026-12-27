@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.6](https://github.com/doublelikefish/Puzz/releases/tag/v0.2.6) · Public preview (build 17)
+
+- Distinguish running apps, files and locks in use, recent changes,
+  protected data, exclusions and storage that is only measured.
+- Show why files were kept, who owns the relevant cache and when its
+  age can be checked again. Retained sizes stay out of cleanup estimates.
+- Recheck after relevant apps or helpers finish, after wake and when a
+  waiting period ends. These checks never delete files. Quitting and
+  restarting do not override the 24-hour minimum.
+- Keep independent idle apps eligible even when a different owner is busy.
+
+- Find other cache locations and measure a selected local folder. Inspect
+  build and test output in the home survey without authorizing removal.
+- Keep verified amounts in a partial scan. A separate cleanup option is
+  limited to the verified selection behind the displayed estimate.
+
+This release includes the changes from the local 0.2.5 build. The ZIPs
+are ad-hoc signed and not notarized. The Intel build ran on macOS 14.8.1.
+Apple silicon hardware testing is pending.
+
 ## [0.2.4](https://github.com/doublelikefish/Puzz/releases/tag/v0.2.4) · First public preview
 
 Puzz is a native macOS menu bar utility for people running AI agents, desktop apps and development tools side by side.
