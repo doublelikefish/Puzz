@@ -189,7 +189,7 @@ public final class DiskPilotEngine {
         var tree = InventoryWalk(root: root, budget: budget)
         // A running app can also have a protected tree. Do not promise
         // that quitting it will make a protected cache removable.
-        tree.checkProtectedNames = def.bucket == .agent
+        tree.checkProtectedNames = def.bucket == .agent || def.maintenance == .uvPrune
         tree.measure(fd: chain.rootFD, claimed: &claimedInodes)
 
         var protected = [String]()

@@ -72,7 +72,7 @@ struct StatusPanel: View {
                     .buttonStyle(.link).accessibilityIdentifier("menu.unverified")
                 } else if model.showsHeldUsage {
                     Button { show(.overview) } label: {
-                        Label(tr("已保留 %@ · 查看原因", ByteText.compact(model.cacheReview.total)), systemImage: "info.circle")
+                        Label(tr("已保留 %@ · 查看原因", ByteText.format(model.cacheReview.total)), systemImage: "info.circle")
                             .foregroundStyle(Color.accentColor)
                     }.buttonStyle(.plain).accessibilityIdentifier("menu.review")
                 } else if let size = model.additionalStorageHint {
@@ -189,6 +189,8 @@ struct StatusPanel: View {
                 Image(systemName: waiting == nil ? "info.circle" : "clock")
                     .font(.title).foregroundStyle(.secondary).accessibilityHidden(true)
                 Text(tr("暂不可清理")).font(.title2.bold())
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let waiting {
                     let owners = waiting.sources.compactMap { source in
                         model.agent(source.ownerID)?.displayName ?? (source.maintenance == .uvPrune ? "uv" : nil)
@@ -197,6 +199,7 @@ struct StatusPanel: View {
                         Text(owners.count == 1 ? tr("%@ 退出后自动复查", first)
                              : tr("%@ 等 %@ 个应用退出后复查", first, owners.count))
                             .lineLimit(2).minimumScaleFactor(0.83).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 } else if let date = review.groups.flatMap(\.sources).compactMap({ $0.status.reviewAfter }).min() {
@@ -234,6 +237,8 @@ struct StatusPanel: View {
         VStack(spacing: 8) {
             Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(text).font(.title2.bold())
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -271,9 +276,11 @@ struct StatusPanel: View {
                     }
                 }.lineLimit(1).minimumScaleFactor(0.8).font(.caption)
             }.buttonStyle(.plain).help(tr("查看逐项进度")).accessibilityIdentifier("cleanup.items")
+        } else if !model.isWorking, model.report?.homeIdentity != nil, model.scanError == nil {
+            CategoryUsageTable(rows: model.categoryUsage, excluded: model.preferences.excludedGroups,
+                               theme: theme, open: show)
         } else {
             CategorySummary(values: Allocation(strip), theme: theme,
-                            held: model.showsHeldUsage ? model.cacheReview : nil,
                             unknown: model.isScanning || model.report?.homeIdentity == nil || model.scanError != nil
                                 ? Set(CacheGroup.allCases) : model.incompleteGroups,
                             maintenance: strip.maintenanceAvailable && model.incompleteGroups.isEmpty,
@@ -300,12 +307,13 @@ struct StatusPanel: View {
             WorkStatus(model: model, showBar: !thermal)
         } else if model.generalCleanDisabledReason == nil || model.verifiedSelection != nil {
             let selection = model.verifiedSelection
+            let displayed = model.displayedSelection
             Button {
                 Task {
                     if let selection {
                         await model.runGeneralClean(verifiedOnly: selection)
-                    } else {
-                        await model.runGeneralClean()
+                    } else if let displayed {
+                        await model.runGeneralClean(ifShowing: displayed)
                     }
                 }
             } label: {

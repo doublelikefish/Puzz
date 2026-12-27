@@ -105,7 +105,7 @@ struct InventoryWalk {
             }
             guard info.st_dev == device else { error = "跳过其他卷上的目录"; return }
             guard info.st_ino == entry.pointee.d_ino else { error = "扫描期间条目已变更"; return }
-            if checkProtectedNames && !containsProtectedName && SafetyPolicy.protected(name) {
+            if checkProtectedNames && !containsProtectedName && ProtectedContent.matches(name) {
                 containsProtectedName = true
             }
             let modified = Self.modified(info)

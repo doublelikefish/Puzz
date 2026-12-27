@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.7](https://github.com/doublelikefish/Puzz/releases/tag/v0.2.7) · Public preview (build 18)
+
+- Compare occupied space with eligible cleanup per category. Different
+  apps can have different states within the same row. Inspect the owners
+  for specific hold reasons and exclusions.
+- Preserve occupied bytes when a category is excluded. Show partial
+  measurements separately from complete zero results. Browser caches
+  stay read-only under application usage.
+- Refresh old open panels. A stale click can only narrow its original
+  selection. New files, changed trees and newly idle owners must be
+  presented before a later cleanup can act on them.
+- Check for additional protected file types at scan and execution time,
+  including source code, credentials, databases, media and backups.
+  Never stop another app or clean automatically.
+
+These builds are ad-hoc signed and not notarized by Apple. The Intel
+build ran on macOS 14.8.1. Apple silicon hardware testing is pending.
+
 ## [0.2.6](https://github.com/doublelikefish/Puzz/releases/tag/v0.2.6) · Public preview (build 17)
 
 - Distinguish running apps, files and locks in use, recent changes,

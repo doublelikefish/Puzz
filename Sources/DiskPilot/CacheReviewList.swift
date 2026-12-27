@@ -84,6 +84,7 @@ private struct ReviewGroup: View {
         case .openFile: return tr("文件或锁正在使用，任务完成后请重新检查。")
         case .readOnly: return tr("只统计占用，不会加入清理清单。")
         case .excluded: return tr("已排除")
+        case .protectedData: return tr("缓存中识别到源码、个人文件、凭据或其他受保护内容时，将保留整个来源。")
         default: return nil
         }
     }

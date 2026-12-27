@@ -62,10 +62,15 @@ struct AppModelSelectionTests {
         #expect(FileManager.default.fileExists(atPath: other.path))
         #expect(fixture.store.loadScanRecords().count == 2)
         now.addTimeInterval(91)
-        try fixture.write(".claude/cache/new.bin")
+        let added = try fixture.write(".claude/cache/new.bin")
+        let changed = await model.runGeneralClean()
+        #expect(changed?.filesRemoved == 0 && model.history.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: other.path))
+        #expect(FileManager.default.fileExists(atPath: added.path))
+        model.dismissReceipt()
         let general = await model.runGeneralClean()
         #expect(general?.filesRemoved == 2)
-        #expect(fixture.store.loadScanRecords().count == 4)
+        #expect(fixture.store.loadScanRecords().count == 5)
         #expect(model.history.count == 1)
     }
 

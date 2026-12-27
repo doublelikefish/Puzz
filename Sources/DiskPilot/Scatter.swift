@@ -74,7 +74,6 @@ struct CategorySummary: View {
     let values: Allocation
     let theme: PilotPreferences.Theme
     var compact = false
-    var held: CacheReview?
     var unknown: Set<CacheGroup> = []
     var maintenance = false
     var excluded: Set<CacheGroup> = []
@@ -82,13 +81,6 @@ struct CategorySummary: View {
 
     private func amount(_ group: CacheGroup) -> String {
         if excluded.contains(group) { return tr("已排除") }
-        if let held, let hold = held.primaryHold(for: group) {
-            switch hold {
-            case .ownerRunning: return tr("应用运行中")
-            case .openFile: return tr("占用中")
-            default: return hold.title
-            }
-        }
         if unknown.contains(group) {
             return values.bytes(group) > 0 ? "≥ " + ByteText.format(values.bytes(group)) : "—"
         }
@@ -130,11 +122,11 @@ struct CategorySummary: View {
                     }
                     .font(theme == .classic ? .caption : .callout)
                 }
-                if theme == .scatter || held != nil {
+                if theme == .scatter {
                     Text(amount(group)).monospacedDigit().fontWeight(.semibold)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
-            }.frame(maxWidth: .infinity, minHeight: theme == .classic && held == nil ? 30 : 44)
+            }.frame(maxWidth: .infinity, minHeight: theme == .classic ? 30 : 44)
         }
     }
 
