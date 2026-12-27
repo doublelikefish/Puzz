@@ -12,6 +12,18 @@ Run a few agents in parallel, reinstall dependencies and repeat a test suite. Th
 
 **Public preview for macOS 13 Ventura or later.** Both ZIPs are ad-hoc signed and have not been notarized by Apple. macOS may block them. If you prefer to build the app yourself, follow the [build guide](docs/building.md).
 
+### Homebrew
+
+If you use [Homebrew](https://brew.sh/), install from the [Puzz maintainer’s tap](https://github.com/doublelikefish/homebrew-tap). The [cask](https://github.com/doublelikefish/homebrew-tap/blob/main/Casks/puzz.rb) selects the ZIP for your Mac and checks its SHA-256. The same macOS signing limitations apply.
+
+```sh
+brew install --cask doublelikefish/tap/puzz
+```
+
+For future updates, run `brew update` followed by `brew upgrade --cask doublelikefish/tap/puzz`.
+
+### Direct download
+
 | In Apple menu → About This Mac | Download | Verification |
 | --- | --- | --- |
 | Chip shows Apple M series | [Apple silicon · arm64](https://github.com/doublelikefish/Puzz/releases/download/v0.2.4/Puzz-0.2.4-arm64.zip) | Cross-compiled. Hardware testing pending. |
