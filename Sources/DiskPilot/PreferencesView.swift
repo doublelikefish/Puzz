@@ -145,8 +145,9 @@ struct PreferencesView: View {
         HStack {
             Text(tr("参与一键清理的类别")).font(.headline)
             Spacer()
-            if model.verificationIssue == nil {
-                Text(tr("预计可清理 %@", ByteText.format(model.estimate.total)))
+            if !model.isScanning, model.verificationIssue == nil || model.verifiedSelection != nil {
+                let amount = ByteText.format(model.estimate.total)
+                Text(model.incompleteGroups.isEmpty ? tr("预计可清理 %@", amount) : tr("至少 %@", amount))
                     .foregroundStyle(.secondary).monospacedDigit()
             }
         }

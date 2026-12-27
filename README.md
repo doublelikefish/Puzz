@@ -6,9 +6,9 @@ Puzz is a native macOS menu bar app that shows where disk space goes and clears 
 
 Run a few agents in parallel, reinstall dependencies and repeat a test suite. The work can finish long before the files disappear. Puzz separates **what takes up space** from **what it can clean**. A folder appearing in the storage report never authorizes its removal.
 
-[Download the preview](https://github.com/doublelikefish/Puzz/releases/tag/v0.2.4) · [User guide](docs/guide.md) · [Build from source](docs/building.md) · [Release notes](CHANGELOG.md)
+[Website](https://puzz.404bus.com/) · [Download the preview](https://github.com/doublelikefish/Puzz/releases/tag/v0.2.6) · [User guide](docs/guide.md) · [Build from source](docs/building.md) · [Release notes](CHANGELOG.md)
 
-## Download v0.2.4
+## Download v0.2.6
 
 **Public preview for macOS 13 Ventura or later.** Both ZIPs are ad-hoc signed and have not been notarized by Apple. macOS may block them. If you prefer to build the app yourself, follow the [build guide](docs/building.md).
 
@@ -26,12 +26,20 @@ For future updates, run `brew update` followed by `brew upgrade --cask doublelik
 
 | In Apple menu → About This Mac | Download | Verification |
 | --- | --- | --- |
-| Chip shows Apple M series | [Apple silicon · arm64](https://github.com/doublelikefish/Puzz/releases/download/v0.2.4/Puzz-0.2.4-arm64.zip) | Cross-compiled. Hardware testing pending. |
-| Processor shows Intel | [Intel · x86_64](https://github.com/doublelikefish/Puzz/releases/download/v0.2.4/Puzz-0.2.4-x86_64.zip) | Run on an Intel Mac with macOS 14.8.1. |
+| Chip shows Apple M series | [Apple silicon · arm64](https://github.com/doublelikefish/Puzz/releases/download/v0.2.6/Puzz-0.2.6-arm64.zip) | Cross-compiled. Hardware testing pending. |
+| Processor shows Intel | [Intel · x86_64](https://github.com/doublelikefish/Puzz/releases/download/v0.2.6/Puzz-0.2.6-x86_64.zip) | Run on an Intel Mac with macOS 14.8.1. |
 
-[SHA-256 checksums](https://github.com/doublelikefish/Puzz/releases/download/v0.2.4/SHA256SUMS.txt) · [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445)
+[SHA-256 checksums](https://github.com/doublelikefish/Puzz/releases/download/v0.2.6/SHA256SUMS.txt) · [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445)
 
 Extract the ZIP, move **Puzz.app** to Applications and launch it. Look for the terminal and star in the menu bar. Puzz opens without a Dock window.
+
+If macOS cannot verify Puzz, read the [illustrated first-open guide](https://puzz.404bus.com/en#first-open). Only open the app if you trust its source and have verified the download. Stop if macOS reports damage or malware.
+
+## What changed in 0.2.6
+
+- **See why files were kept.** Puzz distinguishes running apps, open files, recent changes and protected data. It rechecks after a relevant app quits without starting a cleanup.
+- **Find more storage.** Inspect other cache folders, select a folder to measure or look for build and test output. These observations are read-only.
+- **Keep verified results.** A partial scan still shows verified amounts. The separate **Clean verified items only** action stays limited to the files behind that estimate.
 
 ## A first cleanup
 

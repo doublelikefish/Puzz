@@ -13,7 +13,10 @@ struct StatusPanel: View {
 
     private var strip: CleanupEstimate {
         if let receipt = model.receipt { return receipt.strip }
-        return model.verificationIssue == nil ? model.estimate : CleanupEstimate(nil, preferences: model.preferences)
+        guard !model.isScanning, model.report?.homeIdentity != nil, model.scanError == nil else {
+            return CleanupEstimate(nil, preferences: model.preferences)
+        }
+        return model.estimate
     }
 
     private var theme: PilotPreferences.Theme { model.preferences.theme }
@@ -61,7 +64,26 @@ struct StatusPanel: View {
                     summary
                 }.padding(.top, 15)
             }
-            Text(footnote)
+            Group {
+                if !model.isWorking, model.receipt == nil, model.scanError == nil, !model.unverifiedSources.isEmpty {
+                    Button { show(.overview) } label: {
+                        Label(tr("未核实的来源：%@ · 查看原因", model.unverifiedSources.count), systemImage: "info.circle")
+                    }
+                    .buttonStyle(.link).accessibilityIdentifier("menu.unverified")
+                } else if model.showsHeldUsage {
+                    Button { show(.overview) } label: {
+                        Label(tr("已保留 %@ · 查看原因", ByteText.compact(model.cacheReview.total)), systemImage: "info.circle")
+                            .foregroundStyle(Color.accentColor)
+                    }.buttonStyle(.plain).accessibilityIdentifier("menu.review")
+                } else if let size = model.additionalStorageHint {
+                    Button { show(.overview) } label: {
+                        Label(tr("其他目录占用 %@ · 仅查看", size), systemImage: "folder")
+                    }
+                    .buttonStyle(.link).accessibilityIdentifier("menu.additionalStorage")
+                } else {
+                    Text(footnote)
+                }
+            }
                 .foregroundStyle(.secondary).font(.callout)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -105,7 +127,7 @@ struct StatusPanel: View {
                 .accessibilityIdentifier("cleanup.printedMeter")
             } else if thermal && model.isWorking {
                 PrintedWorkBar(model: model).frame(height: 24).printRow()
-            } else if !scatter || !model.isWorking {
+            } else if !model.showsHeldUsage && (!scatter || !model.isWorking) {
                 allocation
             }
             if !scatter {
@@ -144,13 +166,45 @@ struct StatusPanel: View {
                     .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
             }
         } else if model.isScanning {
-            message(model.isRefreshing ? tr("只读更新中…") : tr("正在检查缓存…"), symbol: "magnifyingglass")
+            VStack(spacing: 8) {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+                Text(model.isRefreshing ? tr("只读更新中…") : tr("正在检查缓存…")).font(.title2.bold())
+            }
+        } else if model.scanError == nil, !model.unverifiedSources.isEmpty {
+            if strip.total > 0 {
+                amount(tr("已核实可清理"), bytes: strip.total)
+            } else {
+                message(tr("统计不完整"), symbol: "info.circle")
+            }
         } else if model.verificationIssue != nil {
             message(tr("可清理量待确认"), symbol: "info.circle")
         } else if strip.total > 0 {
             amount(tr("预计可清理的缓存和临时文件"), bytes: strip.total)
         } else if strip.maintenanceAvailable {
             message(tr("可维护开发缓存"), symbol: "shippingbox")
+        } else if model.showsHeldUsage {
+            let review = model.cacheReview
+            let waiting = review.groups.first { $0.id == .ownerRunning }
+            VStack(spacing: 6) {
+                Image(systemName: waiting == nil ? "info.circle" : "clock")
+                    .font(.title).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(tr("暂不可清理")).font(.title2.bold())
+                if let waiting {
+                    let owners = waiting.sources.compactMap { source in
+                        model.agent(source.ownerID)?.displayName ?? (source.maintenance == .uvPrune ? "uv" : nil)
+                    }.uniqued()
+                    if let first = owners.first {
+                        Text(owners.count == 1 ? tr("%@ 退出后自动复查", first)
+                             : tr("%@ 等 %@ 个应用退出后复查", first, owners.count))
+                            .lineLimit(2).minimumScaleFactor(0.83).multilineTextAlignment(.center)
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                } else if let date = review.groups.flatMap(\.sources).compactMap({ $0.status.reviewAfter }).min() {
+                    Text(tr("%@ 后复查", date.shortTimestamp)).font(.callout).foregroundStyle(.secondary)
+                }
+            }.accessibilityElement(children: .combine).accessibilityIdentifier("menu.held")
+        } else if model.storageDiscovery?.observedBytes ?? 0 > 0 {
+            message(tr("暂无可安全清理的缓存"), symbol: "folder")
         } else {
             message(tr("暂时无需清理"), symbol: "checkmark.circle")
         }
@@ -219,7 +273,10 @@ struct StatusPanel: View {
             }.buttonStyle(.plain).help(tr("查看逐项进度")).accessibilityIdentifier("cleanup.items")
         } else {
             CategorySummary(values: Allocation(strip), theme: theme,
-                            unknown: model.verificationIssue != nil, maintenance: strip.maintenanceAvailable,
+                            held: model.showsHeldUsage ? model.cacheReview : nil,
+                            unknown: model.isScanning || model.report?.homeIdentity == nil || model.scanError != nil
+                                ? Set(CacheGroup.allCases) : model.incompleteGroups,
+                            maintenance: strip.maintenanceAvailable && model.incompleteGroups.isEmpty,
                             excluded: model.preferences.excludedGroups, open: show)
         }
     }
@@ -241,19 +298,27 @@ struct StatusPanel: View {
             }.secondaryAction()
         } else if model.isWorking {
             WorkStatus(model: model, showBar: !thermal)
-        } else if model.generalCleanDisabledReason == nil {
+        } else if model.generalCleanDisabledReason == nil || model.verifiedSelection != nil {
+            let selection = model.verifiedSelection
             Button {
-                Task { await model.runGeneralClean() }
+                Task {
+                    if let selection {
+                        await model.runGeneralClean(verifiedOnly: selection)
+                    } else {
+                        await model.runGeneralClean()
+                    }
+                }
             } label: {
                 HStack(spacing: 7) {
                     CleanMark()
-                    Text(tr("一键清理")).font(.system(size: 15, weight: .semibold))
+                    Text(selection == nil ? tr("一键清理") : tr("仅清理已核实项"))
+                        .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, minHeight: 23)
             }
             .primaryAction()
             .accessibilityHint(tr("立即复核并清理符合条件的缓存，无需再次确认"))
-            .accessibilityIdentifier("clean.general")
+            .accessibilityIdentifier(selection == nil ? "clean.general" : "clean.verified")
         } else {
             Button {
                 Task { await model.scan() }

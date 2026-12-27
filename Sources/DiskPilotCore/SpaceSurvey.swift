@@ -12,24 +12,37 @@ public struct SpaceSurvey: Sendable {
         public let partial: Bool
     }
     public let entries: [Entry]
+    /// Included in their parent totals. Never sum these into the disk or cache estimate.
+    public let buildOutputs: [Entry]
     public let incomplete: Bool
     public let measuredAt: Date
 
     static func measure(home: URL, limits: InventoryLimits) -> Self {
         let flags = InventoryMetadata.directoryFlags
         let fd = open(home.path, flags)
-        guard fd >= 0 else { return Self(entries: [], incomplete: true, measuredAt: Date()) }
+        guard fd >= 0 else { return Self(entries: [], buildOutputs: [], incomplete: true, measuredAt: Date()) }
         defer { Darwin.close(fd) }
         var anchor = stat(), local = stat()
         guard fstat(fd, &anchor) == 0, anchor.st_uid == geteuid(),
               lstat("/Users", &local) == 0, local.st_dev == anchor.st_dev else {
-            return Self(entries: [], incomplete: true, measuredAt: Date())
+            return Self(entries: [], buildOutputs: [], incomplete: true, measuredAt: Date())
         }
 
         let budget = InventoryBudget(limits)
         var claimed = Set<FileIdentityKey>()
         var entries = [Entry]()
         var incomplete = false
+        var outputs = [Entry]()
+        let markers: Set<String> = ["coverage", ".nyc_output", ".pytest_cache", ".turbo", ".build",
+                                    "test-results", "playwright-report", ".vitest", ".test_cache"]
+        func recordOutput(_ path: String, _ bytes: Int64, _ files: Int, _ partial: Bool) {
+            guard bytes > 0, let name = path.split(separator: "/").last,
+                  markers.contains(name.lowercased()) || path.hasSuffix("/.next/cache") else { return }
+            outputs.removeAll { $0.id.hasPrefix(path + "/") }
+            outputs.append(Entry(id: path, bytes: bytes, files: files, partial: partial))
+            outputs.sort { $0.bytes > $1.bytes }
+            if outputs.count > 30 { outputs.removeLast() }
+        }
         // Split containers for readability, never as an allowlist. All other
         // discovered directories are independent rows, including unknown tools.
         let split: Set<String> = ["Library", "Library/Caches", "Library/Application Support",
@@ -83,7 +96,9 @@ public struct SpaceSurvey: Sendable {
                         enumerate(child, key + "/")
                     } else {
                         var walk = InventoryWalk(root: opened, budget: budget)
-                        walk.measure(fd: child, claimed: &claimed)
+                        let path = "~/" + key
+                        walk.measure(fd: child, claimed: &claimed, path: path, observe: recordOutput)
+                        recordOutput(path, walk.bytes, walk.files, walk.error != nil)
                         if walk.error != nil { incomplete = true }
                         if walk.bytes > 0 || walk.error != nil {
                             entries.append(Entry(id: "~/" + key, bytes: walk.bytes,
@@ -99,6 +114,6 @@ public struct SpaceSurvey: Sendable {
         }
         enumerate(fd, "")
         let ranked = entries.sorted { $0.bytes > $1.bytes }
-        return Self(entries: Array(ranked.prefix(30)), incomplete: incomplete, measuredAt: Date())
+        return Self(entries: Array(ranked.prefix(30)), buildOutputs: outputs, incomplete: incomplete, measuredAt: Date())
     }
 }

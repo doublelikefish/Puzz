@@ -24,6 +24,12 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var survey: SpaceSurvey?
     @Published public private(set) var surveying = false
     private var surveyTask: Task<Void, Never>?
+    @Published public private(set) var storageDiscovery: StorageDiscovery?
+    @Published public private(set) var discoveringStorage = false
+    @Published public private(set) var selectedFolder: SpaceSurvey.Entry?
+    @Published public private(set) var folderCheckFailed = false
+    private var discoveryTask: Task<Void, Never>?
+    private var discoveryEnabled = true
 
     public var preferences: PilotPreferences {
         get { settings }
@@ -36,11 +42,104 @@ public final class AppModel: ObservableObject {
         }
     }
 
+    public var cacheReview: CacheReview { CacheReview(report: report, preferences: settings) }
+
+    public var showsHeldUsage: Bool {
+        guard !isWorking, !surveying, receipt == nil, verificationIssue == nil,
+              !estimate.canRun else { return false }
+        return cacheReview.total > 0
+    }
+
     public var estimate: CleanupEstimate { CleanupEstimate(report, preferences: settings) }
+
+    private func incomplete(_ source: SourceScan, for scope: CleanScope) -> Bool {
+        guard settings.includes(source, for: scope), source.status.availability != .nested else { return false }
+        return !source.measurementComplete ||
+            (source.status.eligibleForGeneralClean && source.fingerprint == nil)
+    }
+
+    public var unverifiedSources: [SourceScan] {
+        guard let report, report.homeIdentity != nil else { return [] }
+        return report.allSources.filter { incomplete($0, for: .general) }
+    }
+
+    public var incompleteGroups: Set<CacheGroup> {
+        Set(unverifiedSources.map { CacheGroup.group(of: $0) })
+    }
+
+    /// An explicit choice on a partial ticket. Callers cannot supply paths or invent source IDs.
+    public struct VerifiedSelection: Equatable, Sendable {
+        fileprivate let reportID: UUID
+        fileprivate let preferences: PilotPreferences
+    }
+
+    public var verifiedSelection: VerifiedSelection? {
+        guard !isWorking, !surveying, scanError == nil, receipt == nil,
+              let report, !unverifiedSources.isEmpty, estimate.total > 0 else { return nil }
+        return VerifiedSelection(reportID: report.id, preferences: settings)
+    }
+
+    /// Reserve the one-line menu hint for substantial measurements.
+    public var additionalStorageHint: String? {
+        guard !isWorking, !surveying, receipt == nil, verificationIssue == nil,
+              !estimate.maintenanceAvailable, let result = storageDiscovery,
+              result.observedBytes >= 100_000_000 else { return nil }
+        let size = ByteText.compact(result.observedBytes)
+        return result.incomplete ? tr("至少 %@", size) : size
+    }
 
     public func dismissReceipt(id: UUID? = nil) {
         guard id == nil || receipt?.id == id else { return }
         receipt = nil
+    }
+
+    // Independent observations have no place in a ScanReport or a cleanup plan.
+    private func cancelDiscovery() {
+        discoveryTask?.cancel()
+        discoveryTask = nil
+        discoveringStorage = false
+    }
+
+    private func discoverStorage(after snapshot: ScanReport) {
+        guard discoveryEnabled, !isCleaning, snapshot.homeIdentity != nil else { return }
+        let home = environment.homeDirectory
+        let limits = environment.inventoryLimits
+        let locations = environment.discoveryLocations
+        discoveringStorage = true
+        let worker = Task.detached(priority: .background) {
+            StorageDiscovery.inspect(home: home, report: snapshot, locations: locations, limits: limits)
+        }
+        discoveryTask = Task { [weak self] in
+            let result = await withTaskCancellationHandler(operation: { await worker.value },
+                                                           onCancel: { worker.cancel() })
+            guard !Task.isCancelled, let self, self.report?.id == snapshot.id else { return }
+            self.storageDiscovery = result
+            self.discoveringStorage = false
+            self.discoveryTask = nil
+        }
+    }
+
+    public func inspectFolder(_ folder: URL) {
+        guard !surveying, !isWorking else { return }
+        surveying = true
+        selectedFolder = nil
+        folderCheckFailed = false
+        let home = environment.homeDirectory
+        let limits = environment.inventoryLimits
+        let work = Task.detached(priority: .utility) {
+            StorageDiscovery.measureFolder(folder, home: home, limits: limits)
+        }
+        surveyTask = Task { [weak self] in
+            let result = await withTaskCancellationHandler(operation: { await work.value },
+                                                           onCancel: { work.cancel() })
+            guard let self else { return }
+            if !Task.isCancelled {
+                self.selectedFolder = result
+                self.folderCheckFailed = result == nil
+            }
+            self.surveyTask = nil
+            self.surveying = false
+        }
     }
 
     public func surveyHome() {
@@ -80,6 +179,9 @@ public final class AppModel: ObservableObject {
 
     private var scanTask: Task<ScanReport?, Never>?
     private var monitorTask: Task<Void, Never>?
+    private var reviewSchedule = ReviewSchedule()
+    private var reviewPending = false
+    private var reviewTask: Task<Void, Never>?
     private var scanID: UUID?
     private var cleanID: UUID?
 
@@ -103,11 +205,17 @@ public final class AppModel: ObservableObject {
         lastResult = history.first
     }
 
-    deinit { monitorTask?.cancel(); surveyTask?.cancel() }
+    deinit {
+        monitorTask?.cancel()
+        reviewTask?.cancel()
+        surveyTask?.cancel()
+        discoveryTask?.cancel()
+    }
 
     public func start() {
         guard !started else { return }
         started = true
+        discoveryEnabled = true
         refreshDisk()
         startMonitor()
         if !isCleaning { _ = beginScan() }
@@ -115,6 +223,12 @@ public final class AppModel: ObservableObject {
 
     public func stop() {
         started = false
+        reviewPending = false
+        reviewTask?.cancel()
+        reviewTask = nil
+        reviewSchedule = ReviewSchedule()
+        discoveryEnabled = false
+        cancelDiscovery()
         cancelSurvey()
         monitorTask?.cancel()
         monitorTask = nil
@@ -130,8 +244,49 @@ public final class AppModel: ObservableObject {
                 do { try await Task.sleep(nanoseconds: interval) } catch { return }
                 guard !Task.isCancelled, let self else { return }
                 self.refreshDisk()
+                self.reviewIfNeeded()
             }
         }
+    }
+
+    /// Workspace events are hints. Only a new inventory can change eligibility.
+    public func applicationActivityChanged(pid: Int32, launchedName: String? = nil) {
+        guard started else { return }
+        if let launchedName {
+            guard reviewSchedule.launchNames.contains(launchedName) else { return }
+        } else {
+            guard reviewSchedule.owners.contains(where: { $0.contains(pid) }) else { return }
+        }
+        requestReview()
+    }
+
+    public func didWake() {
+        guard started else { return }
+        refreshDisk()
+        requestReview()
+    }
+
+    private func requestReview() {
+        reviewPending = true
+        guard reviewTask == nil else { return }
+        reviewTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.reviewTask = nil
+            self.reviewIfNeeded()
+        }
+    }
+
+    public func panelWillOpen() {
+        if let report, !current(report) { reviewPending = true }
+        reviewIfNeeded()
+    }
+
+    func reviewIfNeeded(exited: (Int32) -> Bool = ReviewSchedule.exited) {
+        guard started, !isWorking, !surveying, receipt == nil, scanError == nil,
+              report != nil else { return }
+        guard reviewPending || reviewSchedule.isDue(at: environment.now(), exited: exited) else { return }
+        _ = beginScan(persist: false)
     }
 
     public func refreshDisk() {
@@ -150,7 +305,10 @@ public final class AppModel: ObservableObject {
         case .icon: return ""
         case .available: return disk.totalBytes > 0 ? ByteText.compact(disk.freeBytes) : "—"
         case .estimate:
-            guard !isScanning, let report, planIssueKey(for: .general, in: report) == nil else { return "—" }
+            guard !isScanning, let report, report.homeIdentity != nil, scanError == nil else { return "—" }
+            if !unverifiedSources.isEmpty {
+                return estimate.total > 0 ? tr("至少 %@", ByteText.compact(estimate.total)) : tr("统计不完整")
+            }
             if estimate.total == 0 && estimate.maintenanceAvailable { return tr("可维护") }
             return tr("可清理 ") + ByteText.compact(estimate.total)
         }
@@ -200,8 +358,11 @@ public final class AppModel: ObservableObject {
         return await beginScan().value
     }
 
-    private func beginScan() -> Task<ScanReport?, Never> {
+    private func beginScan(persist: Bool = true) -> Task<ScanReport?, Never> {
         if let scanTask { return scanTask }
+        reviewPending = false
+        cancelDiscovery()
+        storageDiscovery = nil
         let id = UUID()
         scanID = id
         isScanning = true
@@ -211,23 +372,26 @@ public final class AppModel: ObservableObject {
         )
         let engine = self.engine
         let task = Task { [weak self] () -> ScanReport? in
-            let (snapshot, saved) = await Task.detached(priority: .userInitiated) { [weak self] in
-                let snapshot = engine.scan(persist: true) { progress in
+            let (snapshot, saved, schedule) = await Task.detached(priority: .userInitiated) { [weak self] in
+                var schedule = ReviewSchedule()
+                let snapshot = engine.scan(persist: persist, review: { schedule = $0 }) { progress in
                     DispatchQueue.main.async { [weak self] in
                         guard self?.scanID == id else { return }
                         self?.scanProgress = progress
                     }
                 }
-                return (snapshot, engine.loadHistory())
+                return (snapshot, engine.loadHistory(), schedule)
             }.value
             guard let self else { return snapshot }
             self.scanID = nil
+            self.reviewSchedule = schedule
             self.report = snapshot
             self.history = saved
             self.refreshDisk()
             self.scanProgress = nil
             self.scanTask = nil
             self.isScanning = false
+            self.discoverStorage(after: snapshot)
             return snapshot
         }
         scanTask = task
@@ -251,30 +415,62 @@ public final class AppModel: ObservableObject {
 
     private func planIssueKey(for scope: CleanScope, in plan: ScanReport) -> String? {
         guard plan.homeIdentity != nil else { return "无法核实主目录，请重新检查" }
-        func incomplete(_ source: SourceScan) -> Bool {
-            if !settings.includes(source, for: scope) { return false }
-            if source.status.availability == .nested { return false }
-            return !source.measurementComplete ||
-                (source.status.eligibleForGeneralClean && source.fingerprint == nil)
-        }
-
+        let needsCheck = { (source: SourceScan) in self.incomplete(source, for: scope) }
         switch scope {
         case .agent(let id):
             guard let agent = plan.agent(id) else { return "未找到所选 Agent，已停止清理" }
-            if agent.sources.contains(where: incomplete) {
+            if agent.sources.contains(where: needsCheck) {
                 return "此 Agent 的专属来源未完整扫描，请重新扫描"
             }
         case .general:
-            if plan.agents.contains(where: { $0.sources.contains(where: incomplete) }) ||
-                plan.shared.contains(where: { $0.maintenance == .uvPrune && incomplete($0) }) {
+            if plan.agents.contains(where: { $0.sources.contains(where: needsCheck) }) ||
+                plan.shared.contains(where: { $0.maintenance == .uvPrune && needsCheck($0) }) {
                 return "可清理范围内有来源未完整扫描，请重新扫描"
             }
         }
         return nil
     }
 
-    private func clean(_ scope: CleanScope) async -> CleanResult? {
+    /// Freeze only the dedicated, eligible rows behind the displayed byte count.
+    /// A later scan may veto them but cannot authorize another row or a different tree.
+    @discardableResult
+    public func runGeneralClean(verifiedOnly choice: VerifiedSelection) async -> CleanResult? {
+        guard choice == verifiedSelection, let report else { return nil }
+        return await clean(.general, ticket: report)
+    }
+
+    private func verifiedPlan(_ plan: ScanReport, matching ticket: ScanReport) -> ScanReport? {
+        func eligible(_ source: SourceScan) -> Bool {
+            source.bucket == .agent && source.maintenance == nil &&
+                settings.includes(source, for: .general) && source.measurementComplete &&
+                source.status.eligibleForAgentClean && source.byteCount > 0 && source.fingerprint != nil
+        }
+        let selected = ticket.agents.flatMap(\.sources).filter(eligible)
+        let ids = Set(selected.map(\.id))
+        guard !selected.isEmpty, ids.count == selected.count else { return nil }
+        var subset = plan
+        subset.shared.removeAll()
+        subset.unattributed.removeAll()
+        for index in subset.agents.indices {
+            subset.agents[index].sources.removeAll { !ids.contains($0.id) }
+        }
+        let refreshed = subset.agents.flatMap(\.sources)
+        guard refreshed.count == selected.count, Set(refreshed.map(\.id)) == ids else { return nil }
+        for source in selected {
+            guard let owner = ticket.agent(source.ownerID), let current = subset.agent(source.ownerID),
+                  current.isBot == owner.isBot, current.discoveryEvidence == owner.discoveryEvidence,
+                  let entry = current.sources.first(where: { $0.id == source.id }), eligible(entry),
+                  entry.ownerID == source.ownerID, entry.kind == source.kind,
+                  entry.path.utf8.elementsEqual(source.path.utf8),
+                  entry.byteCount == source.byteCount, entry.fileCount == source.fileCount,
+                  entry.fingerprint == source.fingerprint else { return nil }
+        }
+        return subset
+    }
+
+    private func clean(_ scope: CleanScope, ticket: ScanReport? = nil) async -> CleanResult? {
         guard !isWorking, !surveying else { return nil }
+        cancelDiscovery()
         let capturedSettings = settings
         let originalHome = report?.homeIdentity
         receipt = nil
@@ -294,19 +490,26 @@ public final class AppModel: ObservableObject {
         case .general: original = nil
         case .agent(let id): original = agent(id)
         }
-        let plan: ScanReport?
-        if let report, current(report), planIssueKey(for: scope, in: report) == nil {
-            plan = report
+        let candidate: ScanReport?
+        if let report, current(report), ticket != nil || planIssueKey(for: scope, in: report) == nil {
+            candidate = report
         } else {
-            plan = await beginScan().value
+            candidate = await beginScan().value
         }
-        guard !Task.isCancelled, let plan, current(plan) else {
+        guard !Task.isCancelled, var plan = candidate, current(plan) else {
             scanErrorKey = "未能取得有效的近期扫描，已停止清理"
             return nil
         }
         if let originalHome, originalHome != plan.homeIdentity {
             scanErrorKey = "主目录已改变，未执行清理"
             return nil
+        }
+        if let ticket {
+            guard let subset = verifiedPlan(plan, matching: ticket) else {
+                scanErrorKey = "扫描期间内容变化或无法完整复核"
+                return nil
+            }
+            plan = subset
         }
         if let issue = planIssueKey(for: scope, in: plan) {
             scanErrorKey = issue

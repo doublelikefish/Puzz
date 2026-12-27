@@ -19,6 +19,114 @@ private final class FixtureWindow: NSWindow {
 @Suite(.serialized)
 @MainActor
 struct AppModelLayoutTests {
+    @Test func heldSourcesLookDifferentFromEmptyOrReady() async throws {
+        var fixture = try AppModelFixture()
+        defer { try? fixture.dispose() }
+        fixture.environment.processList = StaticProcessListProvider(processes: [
+            RunningProcess(pid: 500_201, executablePath: "/synthetic/Codex", arguments: ""),
+            RunningProcess(pid: 500_202, executablePath: "/synthetic/claude", arguments: "")
+        ])
+        try fixture.write(".codex/cache/old", bytes: 7_000_000)
+        try fixture.write(".claude/cache/old", bytes: 4_000_000)
+        try fixture.write(".codex/.tmp/old.log")
+        try fixture.write("Library/Application Support/Codex/Cache/changed", bytes: 500_000, old: false)
+        try fixture.write(".npm/_cacache/content", bytes: 3_000_000)
+        _ = FixtureApplication.shared
+        let model = AppModel(environment: fixture.environment)
+        let original = model.language
+        defer { model.language = original }
+        let nav = Navigation()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let icon = NSImage(contentsOf: root.appendingPathComponent("Resources/Puzz.svg"))
+        let panel = StatusPanel(model: model, icon: icon) { nav.show($0) }
+        let detail = DetailView(model: model, navigation: nav)
+        await model.scan()
+        #expect(model.showsHeldUsage)
+        #expect(model.cacheReview.groups.map(\.id) == [.ownerRunning, .recent, .protectedData, .readOnly])
+        for language in AppLanguage.allCases where language != .system {
+            model.language = language
+            let code = language.rawValue
+            for theme in PilotPreferences.Theme.allCases {
+                model.preferences.theme = theme
+                try render(panel, name: "held-" + code + "-" + theme.rawValue)
+            }
+            try render(detail, name: "held-details-" + code, size: NSSize(width: 630, height: 650))
+            try render(detail, name: "held-small-" + code, size: NSSize(width: 530, height: 380), dark: true)
+        }
+        #expect(model.history.isEmpty && model.estimate.total == 0)
+    }
+
+    @Test func discoverStorageWithoutInflatingTheReadyAmount() async throws {
+        let fixture = try AppModelFixture()
+        defer { try? fixture.dispose() }
+        try fixture.write(".orbit/cache-v2/blob", bytes: 101_000_000)
+        try fixture.write("Library/Caches/io.example.Lens/content", bytes: 5_000_000)
+        try fixture.write("Library/Application Support/Nimbus/Code Cache/data", bytes: 300_000)
+        try fixture.write("Projects/Sample/coverage/report", bytes: 500_000)
+        try fixture.write(".codex/cache/allowed", bytes: 7_000_000)
+        _ = FixtureApplication.shared
+        let model = AppModel(environment: fixture.environment)
+        let original = model.language
+        defer { model.language = original }
+        let navigation = Navigation()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let icon = NSImage(contentsOf: root.appendingPathComponent("Resources/Puzz.svg"))
+        let panel = StatusPanel(model: model, icon: icon) { navigation.show($0) }
+        let detail = DetailView(model: model, navigation: navigation)
+        model.preferences.theme = .thermal
+        await model.scan()
+        let deadline = Date().addingTimeInterval(20)
+        while model.discoveringStorage && Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(model.additionalStorageHint != nil)
+        #expect(model.storageDiscovery?.findings.count == 3)
+        #expect(model.estimate.total > 0 && model.estimate.total < 8_000_000)
+        model.surveyHome()
+        while model.surveying && Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(model.survey?.buildOutputs.count == 1)
+        for language in AppLanguage.allCases where language != .system {
+            model.language = language
+            let suffix = language.rawValue
+            try render(panel, name: "extra-menu-" + suffix)
+            try render(detail, name: "extra-storage-" + suffix, size: NSSize(width: 630, height: 675))
+            try render(detail, name: "extra-small-" + suffix, size: NSSize(width: 530, height: 380), dark: true)
+        }
+        #expect(model.history.isEmpty)
+    }
+
+    @Test func partialCheckShowsVerifiedBytesAndLinksToTheCause() async throws {
+        var fixture = try AppModelFixture()
+        defer { try? fixture.dispose() }
+        fixture.environment.inventoryLimits = InventoryLimits(entriesPerSource: 1)
+        try fixture.write(".codex/cache/one")
+        try fixture.write(".codex/cache/two")
+        try fixture.write("Library/Application Support/Codex/Cache/ready", bytes: 1753088)
+        _ = FixtureApplication.shared
+        let model = AppModel(environment: fixture.environment)
+        let original = model.language
+        defer { model.language = original }
+        let navigation = Navigation()
+        let panel = StatusPanel(model: model) { navigation.show($0) }
+        model.language = .simplifiedChinese
+        model.preferences.theme = .thermal
+        model.start()
+        defer { model.stop() }
+        try render(panel, name: "checking-sources")
+        await model.scan()
+        try render(DetailView(model: model, navigation: navigation), name: "partial-causes",
+                   size: NSSize(width: 624, height: 530))
+        for language in AppLanguage.allCases where language != .system {
+            model.language = language
+            for theme in PilotPreferences.Theme.allCases {
+                model.preferences.theme = theme
+                try render(panel, name: "partial-" + language.rawValue + "-" + theme.rawValue)
+            }
+        }
+        #expect(model.verifiedSelection != nil && model.history.isEmpty)
+        #expect(fixture.store.loadScanRecords().count == 1)
+    }
+
     @Test func nativePopoverAndResizableWindow() async throws {
         let fixture = try AppModelFixture()
         defer { try? fixture.dispose() }

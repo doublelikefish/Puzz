@@ -54,6 +54,8 @@ struct InventoryWalk {
     private(set) var newestLock: Date?
     private(set) var error: String?
     private var entries = 0
+    var checkProtectedNames = false
+    private(set) var containsProtectedName = false
 
     init(root: stat, budget: InventoryBudget) {
         self.budget = budget
@@ -66,7 +68,10 @@ struct InventoryWalk {
             Double(info.st_mtimespec.tv_nsec) / 1_000_000_000)
     }
 
-    mutating func measure(fd: Int32, claimed: inout Set<FileIdentityKey>, depth: Int = 0) {
+    /// The optional folder observer belongs only to the explicit home survey.
+    /// Normal inventory never builds child paths or stores individual names.
+    mutating func measure(fd: Int32, claimed: inout Set<FileIdentityKey>, depth: Int = 0,
+                          path: String = "", observe: ((String, Int64, Int, Bool) -> Void)? = nil) {
         guard !budget.expired, depth <= budget.limits.depth else {
             error = "扫描已取消或达到时间、深度上限"
             return
@@ -100,6 +105,9 @@ struct InventoryWalk {
             }
             guard info.st_dev == device else { error = "跳过其他卷上的目录"; return }
             guard info.st_ino == entry.pointee.d_ino else { error = "扫描期间条目已变更"; return }
+            if checkProtectedNames && !containsProtectedName && SafetyPolicy.protected(name) {
+                containsProtectedName = true
+            }
             let modified = Self.modified(info)
             newest = max(newest, modified)
             let lower = name.lowercased()
@@ -133,7 +141,10 @@ struct InventoryWalk {
                     return
                 }
                 directories += 1
-                measure(fd: child, claimed: &claimed, depth: depth + 1)
+                let before = (bytes, files)
+                let childPath = observe == nil ? "" : path + "/" + name
+                measure(fd: child, claimed: &claimed, depth: depth + 1, path: childPath, observe: observe)
+                observe?(childPath, bytes - before.0, files - before.1, error != nil)
             case S_IFLNK: hasSymlink = true
             default: hasSpecial = true
             }

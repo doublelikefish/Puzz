@@ -74,14 +74,24 @@ struct CategorySummary: View {
     let values: Allocation
     let theme: PilotPreferences.Theme
     var compact = false
-    var unknown = false
+    var held: CacheReview?
+    var unknown: Set<CacheGroup> = []
     var maintenance = false
     var excluded: Set<CacheGroup> = []
     var open: ((Destination) -> Void)?
 
     private func amount(_ group: CacheGroup) -> String {
         if excluded.contains(group) { return tr("已排除") }
-        if unknown { return "—" }
+        if let held, let hold = held.primaryHold(for: group) {
+            switch hold {
+            case .ownerRunning: return tr("应用运行中")
+            case .openFile: return tr("占用中")
+            default: return hold.title
+            }
+        }
+        if unknown.contains(group) {
+            return values.bytes(group) > 0 ? "≥ " + ByteText.format(values.bytes(group)) : "—"
+        }
         if group == .development && maintenance && values.bytes(group) == 0 { return tr("可维护") }
         return ByteText.format(values.bytes(group))
     }
@@ -106,7 +116,7 @@ struct CategorySummary: View {
                 TicketDivider().stroke(style: StrokeStyle(lineWidth: 0.8, dash: [1, 3]))
                     .frame(minWidth: 6, maxHeight: 1).layoutPriority(-1)
                     .opacity(0.47).accessibilityHidden(true)
-                Text(amount(group)).monospacedDigit().fixedSize()
+                Text(amount(group)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.78)
             }
             .font(.system(.callout, design: direction == .rightToLeft ? .default : .monospaced))
             .frame(minHeight: 21)
@@ -114,15 +124,17 @@ struct CategorySummary: View {
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
                     CategoryMark(group: group, printed: false)
-                    Text(compact ? group.shortTitle : group.title)
-                        .font(theme == .classic ? .caption : .callout)
-                        .lineLimit(1).minimumScaleFactor(0.78)
+                    ViewThatFits(in: .horizontal) {
+                        if !compact { Text(group.title).fixedSize() }
+                        Text(group.shortTitle).lineLimit(1).minimumScaleFactor(0.78)
+                    }
+                    .font(theme == .classic ? .caption : .callout)
                 }
-                if theme == .scatter {
+                if theme == .scatter || held != nil {
                     Text(amount(group)).monospacedDigit().fontWeight(.semibold)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
-            }.frame(maxWidth: .infinity, minHeight: theme == .classic ? 30 : 44)
+            }.frame(maxWidth: .infinity, minHeight: theme == .classic && held == nil ? 30 : 44)
         }
     }
 

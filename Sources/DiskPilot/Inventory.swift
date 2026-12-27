@@ -72,7 +72,7 @@ struct Inventory: View {
                     HStack(spacing: 10) {
                         Label(owner.agent.displayName, systemImage: owner.agent.symbolName).fontWeight(.medium)
                         Spacer(minLength: 4)
-                        if owner.busy { Label(tr("使用中"), systemImage: "clock").font(.callout).foregroundStyle(.secondary) }
+                        if owner.busy { Label(owner.agent.isActive ? tr("应用运行中") : tr("占用中"), systemImage: "clock").font(.callout).foregroundStyle(.secondary) }
                         Text(owner.partial ? tr("统计不完整") : SourcePresentation.files(owner.files))
                             .foregroundStyle(.secondary).font(.callout)
                         Text(Storage.size(owner.bytes, partial: owner.partial)).monospacedDigit()
@@ -116,7 +116,7 @@ struct Inventory: View {
                                 Text(tr("未列出")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        if agent.isActive { Text(tr("使用中")).font(.callout).foregroundStyle(.secondary) }
+                        if agent.isActive { Text(tr("应用运行中")).font(.callout).foregroundStyle(.secondary) }
                         Spacer()
                         if agent.sources.isEmpty {
                             Text(tr("无专属缓存")).font(.callout).foregroundStyle(.secondary)
@@ -222,7 +222,7 @@ private struct AgentDetail: View {
                     }
                     GridRow {
                         metric(tr("可清理"), ByteText.format(CleanupEstimate(model.report, preferences: model.preferences, scope: .agent(agent.id)).total))
-                        metric(tr("占用中"), ByteText.format(agent.busyBytes))
+                        metric(tr("运行或占用中"), ByteText.format(agent.busyBytes))
                         metric(tr("受保护"), Storage.size(agent.protectedBytes, partial: agent.hasUnknownMeasurements))
                     }
                 }

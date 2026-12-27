@@ -108,6 +108,8 @@ public struct DiskPilotEnvironment {
     /// Test/fixture override for the discovered catalog. Production leaves this nil.
     public var catalogOverride: SourceCatalog?
     public var inventoryLimits: InventoryLimits
+    /// Only known location variables from a live launch, never the entire environment.
+    var discoveryLocations = [String: String]()
 
     public init(
         homeDirectory: URL,
@@ -180,10 +182,12 @@ public struct DiskPilotEnvironment {
                 home.appendingPathComponent("Applications", isDirectory: true),
             ]
         }
-        return DiskPilotEnvironment(
+        var environment = DiskPilotEnvironment(
             homeDirectory: home,
             stateDirectory: state,
             applicationDirectories: apps
         )
+        environment.discoveryLocations = StorageDiscovery.locations(in: env)
+        return environment
     }
 }
