@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="body" x1=".27" y1="0" x2=".62" y2="1">
+      <stop stop-color="#4cbcff"/>
+      <stop offset=".24" stop-color="#2296ff"/>
+      <stop offset=".66" stop-color="#1269ef"/>
+      <stop offset="1" stop-color="#1443c9"/>
+    </linearGradient>
+    <radialGradient id="sky" cx=".12" cy="0" r=".87">
+      <stop stop-color="#96ebff" stop-opacity=".47"/>
+      <stop offset="1" stop-color="#74ddff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shellEdge" x1=".09" y1=".06" x2=".74" y2="1">
+      <stop stop-color="#b7f3ff"/><stop offset=".43" stop-color="#40a4fc"/>
+      <stop offset=".84" stop-color="#1852c7"/><stop offset="1" stop-color="#5475ed"/>
+    </linearGradient>
+    <linearGradient id="heel">
+      <stop stop-color="#164ad0"/><stop offset=".19" stop-color="#133cb2"/>
+      <stop offset=".69" stop-color="#0e3095"/><stop offset="1" stop-color="#183eb9"/>
+    </linearGradient>
+    <linearGradient id="display" x1=".21" y1="0" x2=".69" y2="1">
+      <stop stop-color="#317ff7"/><stop offset=".51" stop-color="#215bdf"/>
+      <stop offset="1" stop-color="#1b3eb5"/>
+    </linearGradient>
+    <radialGradient id="reflection" cx=".04" cy="0" r=".84">
+      <stop stop-color="#69c8ff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#88ddff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".54" y2="1">
+      <stop stop-color="#cdf6ff"/><stop offset=".26" stop-color="#94d5ff"/>
+      <stop offset=".57" stop-color="#599bfc"/><stop offset=".93" stop-color="#4879ed"/>
+      <stop offset="1" stop-color="#5b86f6"/>
+    </linearGradient>
+    <linearGradient id="rimLight" x1=".1" y1=".02" x2=".54" y2=".89">
+      <stop stop-color="#f2ffff" stop-opacity=".75"/>
+      <stop offset=".62" stop-color="#bceaff" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#b0d0ff" stop-opacity=".07"/>
+    </linearGradient>
+    <linearGradient id="bead" x1="0" y1="0" x2=".27" y2="1">
+      <stop stop-color="#fcffff"/><stop offset=".65" stop-color="#f7fbff"/>
+      <stop offset="1" stop-color="#e7f1ff"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1=".02" x2=".99" y2=".15">
+      <stop stop-color="#9abcf4"/><stop offset=".14" stop-color="#d0e5ff"/>
+      <stop offset=".57" stop-color="#9cbef6"/><stop offset=".88" stop-color="#7497df"/>
+      <stop offset="1" stop-color="#96b6ef"/>
+    </linearGradient>
+    <linearGradient id="polish" x1=".12" y1="0" x2=".8" y2="1">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#f7fcff"/>
+      <stop offset="1" stop-color="#c4ddfc"/>
+    </linearGradient>
+    <linearGradient id="east" x1=".8" y1="0" x2=".18" y2="1">
+      <stop stop-color="#99b9ef"/><stop offset=".48" stop-color="#bdd4fb"/>
+      <stop offset=".9" stop-color="#ebf4ff"/><stop offset="1" stop-color="#f8fcff"/>
+    </linearGradient>
+    <linearGradient id="south" x1="0" y1="0" x2=".73" y2="1">
+      <stop stop-color="#fcffff"/><stop offset=".44" stop-color="#e5f0ff"/>
+      <stop offset="1" stop-color="#a1c4fa"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2=".36" y2="1">
+      <stop stop-color="#fff"/><stop offset=".64" stop-color="#fbfdff"/>
+      <stop offset="1" stop-color="#dceaff"/>
+    </linearGradient>
+
+    <!-- Continuous corners. The light, shoulder and face share a single outline. -->
+    <path id="base" d="M98 25H158C183 25 194 25 206 31.5C214 35.8 220.2 42 224.5 50
+      C231 62 231 73 231 98V154C231 179 231 190 224.5 202C220.2 210 214 216.2 206 220.5
+      C194 227 183 227 158 227H98C73 227 62 227 50 220.5C42 216.2 35.8 210 31.5 202
+      C25 190 25 179 25 154V98C25 73 25 62 31.5 50C35.8 42 42 35.8 50 31.5C62 25 73 25 98 25Z"/>
+    <path id="panel" d="M91 69H165C181 69 189 69 196.5 73.1C201 75.6 204.4 79 206.9 83.5
+      C211 91 211 99 211 115V149C211 165 211 173 206.9 180.5C204.4 185 201 188.4 196.5 190.9
+      C189 195 181 195 165 195H91C75 195 67 195 59.5 190.9C55 188.4 51.6 185 49.1 180.5
+      C45 173 45 165 45 149V115C45 99 45 91 49.1 83.5C51.6 79 55 75.6 59.5 73.1
+      C67 69 75 69 91 69Z"/>
+    <g id="relief">
+      <g transform="translate(0 3.4)">
+        <path id="prompt" d="M70 119C60.7 111.1 72.4 97.1 81.9 105.1L114 132.1
+          C118.3 135.7 118.3 142.3 114 145.9L81.9 172.9C72.4 180.9 60.7 166.9 70 159
+          L92.1 140.4Q93.76 139 92.1 137.6Z"/>
+      </g>
+      <g transform="translate(132 168) rotate(-3)">
+        <rect id="cursor" x="-11.7" y="-6.3" width="23.4" height="12.6" rx="5.6"/>
+      </g>
+      <g transform="translate(155.5 157.5) rotate(-23)">
+        <rect id="particle" x="-7.2" y="-7.2" width="14.4" height="14.4" rx="4.3"/>
+      </g>
+      <g transform="translate(169.2 136.7) rotate(17) scale(.66)">
+        <rect id="tiny" x="-7.2" y="-7.2" width="14.4" height="14.4" rx="4.3"/>
+      </g>
+      <g transform="translate(183.5 84.4) rotate(12.5) scale(.975)">
+        <path id="spark" d="M-1.36 -35.3C-.86 -38.7 .86 -38.7 1.36 -35.3
+          C5.4 -10.35 10.35 -5.4 35.3 -1.36C38.7 -.86 38.7 .86 35.3 1.36
+          C10.35 5.4 5.4 10.35 1.36 35.3C.86 38.7 -.86 38.7 -1.36 35.3
+          C-5.4 10.35 -10.35 5.4 -35.3 1.36C-38.7 .86 -38.7 -.86 -35.3 -1.36
+          C-10.35 -5.4 -5.4 -10.35 -1.36 -35.3Z"/>
+      </g>
+    </g>
+    <clipPath id="displayCut"><path d="M0 0H176V78L222 87H256V256H0Z"/></clipPath>
+    <clipPath id="starFace"><use xlink:href="#spark"/></clipPath>
+  </defs>
+
+  <path d="M25 151H231V158C231 183 231 194 224.5 206C220.2 214 214 220.2 206 224.5
+    C194 231 183 231 158 231H98C73 231 62 231 50 224.5C42 220.2 35.8 214 31.5 206
+    C25 194 25 183 25 158Z" fill="url(#heel)"/>
+  <use xlink:href="#base" fill="url(#body)"/>
+  <use xlink:href="#base" fill="url(#sky)" stroke="url(#shellEdge)" stroke-width="1.1"/>
+
+  <!-- A graduated penumbra keeps the edge continuous in CoreSVG at every scale. -->
+  <g clip-path="url(#displayCut)">
+    <g fill="#163c94" stroke="#163c94" transform="translate(0 1.8)">
+      <use xlink:href="#panel" stroke-width="13" opacity=".0045"/>
+      <use xlink:href="#panel" stroke-width="12" opacity=".0026"/>
+      <use xlink:href="#panel" stroke-width="11.5" opacity=".0034"/>
+      <use xlink:href="#panel" stroke-width="11" opacity=".0044"/>
+      <use xlink:href="#panel" stroke-width="10.5" opacity=".0057"/>
+      <use xlink:href="#panel" stroke-width="10" opacity=".0073"/>
+      <use xlink:href="#panel" stroke-width="9.5" opacity=".0091"/>
+      <use xlink:href="#panel" stroke-width="9" opacity=".0112"/>
+      <use xlink:href="#panel" stroke-width="8.5" opacity=".0136"/>
+      <use xlink:href="#panel" stroke-width="8" opacity=".0162"/>
+      <use xlink:href="#panel" stroke-width="7.5" opacity=".0191"/>
+      <use xlink:href="#panel" stroke-width="7" opacity=".0221"/>
+      <use xlink:href="#panel" stroke-width="6.5" opacity=".0251"/>
+      <use xlink:href="#panel" stroke-width="6" opacity=".0281"/>
+      <use xlink:href="#panel" stroke-width="5.5" opacity=".0308"/>
+      <use xlink:href="#panel" stroke-width="5" opacity=".0332"/>
+      <use xlink:href="#panel" stroke-width="4.5" opacity=".0349"/>
+      <use xlink:href="#panel" stroke-width="4" opacity=".0357"/>
+      <use xlink:href="#panel" stroke-width="3.5" opacity=".0354"/>
+      <use xlink:href="#panel" stroke-width="3" opacity=".0338"/>
+      <use xlink:href="#panel" stroke-width="2.5" opacity=".0307"/>
+      <use xlink:href="#panel" stroke-width="2" opacity=".0261"/>
+      <use xlink:href="#panel" stroke-width="1.5" opacity=".02"/>
+      <use xlink:href="#panel" stroke-width="1" opacity=".0126"/>
+      <use xlink:href="#panel" stroke-width="0.5" opacity=".0043"/>
+    </g>
+    <use xlink:href="#panel" fill="#2043b0" y="2.2"/>
+    <use xlink:href="#panel" fill="url(#display)"/>
+    <use xlink:href="#panel" fill="url(#reflection)" stroke="url(#rim)" stroke-width="2.15"/>
+    <use xlink:href="#panel" fill="none" stroke="url(#rimLight)" stroke-width=".6"/>
+  </g>
+  <g fill="#10257a" stroke="#10257a" stroke-linejoin="round">
+      <use xlink:href="#relief" stroke-width="10.5" opacity=".0048"/>
+      <use xlink:href="#relief" stroke-width="10" opacity=".0025"/>
+      <use xlink:href="#relief" stroke-width="9.5" opacity=".0035"/>
+      <use xlink:href="#relief" stroke-width="9" opacity=".0049"/>
+      <use xlink:href="#relief" stroke-width="8.5" opacity=".0066"/>
+      <use xlink:href="#relief" stroke-width="8" opacity=".0088"/>
+      <use xlink:href="#relief" stroke-width="7.5" opacity=".0113"/>
+      <use xlink:href="#relief" stroke-width="7" opacity=".0143"/>
+      <use xlink:href="#relief" stroke-width="6.5" opacity=".0177"/>
+      <use xlink:href="#relief" stroke-width="6" opacity=".0214"/>
+      <use xlink:href="#relief" stroke-width="5.5" opacity=".0251"/>
+      <use xlink:href="#relief" stroke-width="5" opacity=".0288"/>
+      <use xlink:href="#relief" stroke-width="4.5" opacity=".0321"/>
+      <use xlink:href="#relief" stroke-width="4" opacity=".0346"/>
+      <use xlink:href="#relief" stroke-width="3.5" opacity=".036"/>
+      <use xlink:href="#relief" stroke-width="3" opacity=".0359"/>
+      <use xlink:href="#relief" stroke-width="2.5" opacity=".0339"/>
+      <use xlink:href="#relief" stroke-width="2" opacity=".0297"/>
+      <use xlink:href="#relief" stroke-width="1.5" opacity=".0233"/>
+      <use xlink:href="#relief" stroke-width="1" opacity=".0149"/>
+      <use xlink:href="#relief" stroke-width="0.5" opacity=".0051"/>
+  </g>
+  <!-- The inside bend rolls into the return stroke with a rounded valley. -->
+  <path d="M66.76 112C66.6 117.4 67.2 119.4 70 121.8L92.1 140.4L66.76 166
+    C66.5 169 66.8 171.3 68.2 173.5C71.05 178.2 77.3 179.6 81.9 175.7L114 148.7
+    C116.6 146.5 117.3 144.3 117.23 139L107 133L79 111Z" fill="url(#side)"/>
+  <use xlink:href="#prompt" fill="url(#bead)" stroke="url(#polish)" stroke-width="1.1"/>
+
+  <!-- One short cursor and two successively smaller fragments. -->
+  <g transform="translate(132 165) rotate(-3)">
+    <rect x="-12.1" y="-4" width="24.2" height="13.3" rx="6" fill="url(#side)"/>
+    <use xlink:href="#cursor" fill="url(#bead)" stroke="url(#polish)" stroke-width=".86"/>
+  </g>
+  <g>
+    <g transform="translate(155.5 154.5) rotate(-23)">
+      <rect x="-8" y="-6.3" width="15.4" height="16.1" rx="4.9" fill="url(#side)"/>
+      <use xlink:href="#particle" fill="url(#bead)" stroke="url(#polish)" stroke-width=".84"/>
+    </g>
+    <g transform="translate(169.2 134.3) rotate(17) scale(.66)">
+      <rect x="-7.35" y="-5" width="15.4" height="15.6" rx="5" fill="url(#side)"/>
+      <use xlink:href="#tiny" fill="url(#bead)" stroke="url(#polish)" stroke-width="1"/>
+    </g>
+  </g>
+
+  <!-- The lower point follows the tangent of the fragment trail. -->
+  <g transform="translate(183.5 81.8) rotate(12.5) scale(.975)">
+    <path d="M-37.85 0C-37.6 3.5 -36 3.55 -34.7 3.7
+      C-9.85 7.7 -4.9 12.65 -.86 37.6C-.36 41 1.36 41 1.86 37.6
+      C5.9 12.65 10.85 7.7 35.8 3.7C37.75 3.38 38.3 2.8 37.85 0
+      L18 -1L0 -8L-14 -4Z" fill="url(#side)"/>
+    <use xlink:href="#spark" fill="url(#fold)" stroke="url(#polish)" stroke-width=".8"/>
+    <g clip-path="url(#starFace)">
+      <path d="M0 -39C-1 -17 2 -9 0 0C-11 2 -21 -1 -39 0V-40Z" fill="#fff"/>
+      <path d="M0 -39C-1 -17 2 -9 0 0C9 -2 17 1 39 0V-40Z" fill="url(#east)"/>
+      <path d="M0 0C-11 2 -21 -1 -39 0V40H0C1 18 -2 9 0 0Z" fill="url(#south)"/>
+      <path d="M0 0C9 -2 17 1 39 0V40H0C1 18 -2 9 0 0Z" fill="url(#fold)"/>
+    </g>
+  </g>
+</svg>
